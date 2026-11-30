@@ -163,6 +163,8 @@ th,td{padding:6px 4px}
           <label>Größe<select id="s-qty"><option value="a">Beschleunigung a</option><option value="v">Geschwindigkeit v</option><option value="d">Weg s</option><option value="psd">Leistungsdichte PSD</option></select></label>
           <label>Achse<select id="s-axis"><option value="all">X, Y, Z</option><option value="sum">Summe Σ</option><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></label>
           <label>Y-Achse<select id="s-ys"><option value="log">logarithmisch</option><option value="lin">linear</option></select></label>
+          <label>Messprofil<select id="s-prof"><option value="std">Standard ab 1 Hz</option><option value="low">Tieffrequent 0,5 bis 20 Hz</option><option value="mach">Maschinen ab 5 Hz</option><option value="custom">eigene Einstellung</option></select></label>
+          <label>Anzeige bis<select id="s-fview"><option value="0">Nyquist</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option><option value="50">50 Hz</option></select></label>
           <label>X-Achse<select id="s-xs"><option value="lin">linear</option><option value="log">logarithmisch</option></select></label>
           <label>FFT-Länge<select id="s-N"><option>128</option><option>256</option><option>512</option><option>1024</option><option>2048</option><option>4096</option><option>8192</option></select></label>
           <label>Fenster<select id="s-win"><option value="hann">Hann</option><option value="flat">Flat-Top</option><option value="rect">Rechteck</option></select></label>
@@ -320,6 +322,8 @@ th,td{padding:6px 4px}
           <li>Browser liefern meist 60 bis 100 Werte pro Sekunde. Auswertbar ist damit der Bereich bis etwa zur halben Rate (Nyquist), also rund 30 bis 50 Hz.</li>
           <li>Handys haben kein Anti-Alias-Filter für die Browser-Daten. Anteile oberhalb Nyquist erscheinen gespiegelt bei tieferen Frequenzen.</li>
           <li>Das Grundrauschen typischer MEMS-Sensoren liegt bei etwa 0,005 bis 0,03 m/s². Bei 10 Hz entspricht das rund 0,1 bis 0,5 mm/s. Mit „Als Referenz merken“ lässt sich eine Ruhemessung einblenden.</li>
+          <li>Tiefe Frequenzen ab etwa 0,5 Hz: Profil „Tieffrequent“ wählen. Es verlängert den Analyseblock auf rund 20 bis 35 s (feinere Auflösung, mindestens 10 Perioden bei 0,5 Hz) und zoomt die Anzeige auf 0 bis 10 Hz. Die tiefste sinnvoll auswertbare Frequenz steht unter den Anzeigen.</li>
+          <li>Bei tiefen Frequenzen ist die Beschleunigung klein (1 mm/s bei 2 Hz entspricht 0,013 m/s²) und liegt nahe am Sensorrauschen. Eine Ruhemessung als Referenz zeigt, was echtes Signal ist. Kippt die Unterlage mit, hilft das Analysesignal „ohne g“.</li>
           <li>Handy ohne Hülle flach und fest auflegen, bei Bedarf beschweren. Bildschirm bleibt während der Messung an.</li>
           <li>Geschwindigkeit und Weg entstehen durch Integration im Frequenzbereich innerhalb des Auswertebands. KB<sub>F</sub> nutzt die Bewertung nach DIN 4150-2 (Hochpass 5,6 Hz, τ = 0,125 s). Das ersetzt keine Messung mit kalibriertem Messgerät.</li>
           <li>Sensoren funktionieren nur über HTTPS. Auf dem iPhone fragt Safari beim Start nach der Erlaubnis für „Bewegung und Ausrichtung“.</li>
@@ -334,8 +338,8 @@ th,td{padding:6px 4px}
 'use strict';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const G0=9.80665,R2D=180/Math.PI,TAU=2*Math.PI,LIVE_S=120,SGW=240,TICK=250;
-const DEF={tab:'fft',src:'auto',rate:200,sig:'raw',N:512,win:'hann',avg:'exp5',axis:'all',qty:'a',ys:'log',xs:'lin',fmin:1,fmax:0,unit:'ms2',twin:5,tq:'a',csv:'de',delay:3,dur:0,ch:'acc',share:'0',note:'',micoff:0};
-const NUMK=['rate','N','fmin','fmax','twin','delay','dur','micoff'];
+const DEF={tab:'fft',src:'auto',rate:200,sig:'raw',N:512,win:'hann',avg:'exp5',axis:'all',qty:'a',ys:'log',xs:'lin',fmin:1,fmax:0,unit:'ms2',twin:5,tq:'a',csv:'de',delay:3,dur:0,ch:'acc',share:'0',note:'',micoff:0,fview:0,prof:'std'};
+const NUMK=['rate','N','fmin','fmax','twin','delay','dur','micoff','fview'];
 const set=Object.assign({},DEF);
 try{Object.assign(set,JSON.parse(localStorage.getItem('schwingungsmesser')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('schwingungsmesser',JSON.stringify(set))}catch(e){}};
@@ -429,7 +433,7 @@ function startExtras(){
   if('Magnetometer' in window){try{const s=new Magnetometer({frequency:10});s.addEventListener('reading',()=>pushRow('mag',[(okTs(s.timestamp)-t0)/1000,s.x,s.y,s.z]));s.addEventListener('error',e=>{sens.mag=e.error&&e.error.name==='NotAllowedError'?'verweigert':'nicht verfügbar'});s.start();sens.mag='gestartet';stopFns.push(()=>s.stop())}catch(e){sens.mag='nicht verfügbar'}}else sens.mag='vom Browser nicht angeboten';
   if('AmbientLightSensor' in window){try{const s=new AmbientLightSensor({frequency:5});s.addEventListener('reading',()=>pushRow('lux',[(okTs(s.timestamp)-t0)/1000,s.illuminance]));s.addEventListener('error',e=>{sens.lux=e.error&&e.error.name==='NotAllowedError'?'verweigert':'nicht verfügbar'});s.start();sens.lux='gestartet';stopFns.push(()=>s.stop())}catch(e){sens.lux='nicht verfügbar'}}else sens.lux='vom Browser nicht angeboten'}
 function startDemo(){const fs=100,tS=performance.now(),f1=12.3;let n=0,sd=12345;const rnd=()=>{sd=sd*16807%2147483647;return sd/2147483647},gau=()=>{let s=0;for(let i=0;i<6;i++)s+=rnd();return(s-3)*1.4142};
-  const id=setInterval(()=>{const now=performance.now();while(tS+n*1000/fs<=now){const t=n/fs,w=TAU*f1*t,ax=0.10*Math.sin(w)+0.035*Math.sin(2*w+1)+0.006*gau(),ay=0.06*Math.sin(w+0.5)+0.02*Math.sin(3*w)+0.006*gau(),az=0.08*Math.sin(w+1.3)+0.04*Math.sin(TAU*7.8*t)*(1+0.5*Math.sin(TAU*0.1*t))+0.008*gau();
+  const id=setInterval(()=>{const now=performance.now();while(tS+n*1000/fs<=now){const t=n/fs,w=TAU*f1*t,ax=0.10*Math.sin(w)+0.035*Math.sin(2*w+1)+0.006*gau(),ay=0.06*Math.sin(w+0.5)+0.02*Math.sin(3*w)+0.006*gau(),az=0.018*Math.sin(TAU*2.1*t)+0.08*Math.sin(w+1.3)+0.04*Math.sin(TAU*7.8*t)*(1+0.5*Math.sin(TAU*0.1*t))+0.008*gau();
     pushM(tS+t*1000+(rnd()-0.5)*1.2,[ax,ay,az],[ax+0.05,ay+0.17,az+G0],[0.4*Math.sin(w)+0.05*gau(),0.25*Math.sin(w+0.7)+0.05*gau(),0.08*gau()]);n++}
     pushRow('o',[(now-t0)/1000,32.5,1.2+0.02*gau(),-0.8+0.02*gau(),327.5])},40);
   stopFns.push(()=>clearInterval(id));sens.mag='Demo: nicht simuliert';sens.lux='Demo: nicht simuliert'}
@@ -521,18 +525,18 @@ function lines(c,tt,ys,cols,X,Y,pw){const n=tt.length;for(let j=0;j<ys.length;j+
   else{let pen=false;for(let i=0;i<n;i++){const v=y[i];if(!isFinite(v)){pen=false;continue}const x=X(tt[i]),yy=Y(v);if(pen)c.lineTo(x,yy);else c.moveTo(x,yy);pen=true}}c.stroke();c.globalAlpha=1}}
 function drawSpec(){const cv=$('#cvS');if(!cv.offsetParent)return;const{c,W,H}=prep(cv),D=st.disp,L=W<520?46:60,R=14,T=14,B=30,pw=W-L-R,ph=H-T-B;
   if(!D){centerMsg(c,W,H,running?'Puffer füllt sich …':'„Messung starten“ für das Live-Spektrum');st.geo=null;return}
-  const fN=D.fs/2,fL=Math.max(D.df,0.1),xs=set.xs==='log',X=f=>xs?L+pw*Math.log(Math.max(f,fL)/fL)/Math.log(fN/fL):L+pw*f/fN,inv=x=>xs?fL*Math.exp((x-L)/pw*Math.log(fN/fL)):(x-L)/pw*fN;st.geo={L,pw,inv};
-  const ref=st.ref&&st.ref.key===refKey()?st.ref:null;let mx=0;for(const t of D.traces)for(let k=1;k<t.arr.length;k++){const v=t.arr[k];if(v>mx)mx=v}if(ref)for(let k=1;k<ref.arr.length;k++)if(ref.arr[k]>mx)mx=ref.arr[k];if(!(mx>0))mx=1;
+  const fN=set.fview>0?Math.min(set.fview,D.fs/2):D.fs/2,kV=Math.floor(fN/D.df)+1,fL=Math.max(D.df,0.1),xs=set.xs==='log',X=f=>xs?L+pw*Math.log(Math.max(f,fL)/fL)/Math.log(fN/fL):L+pw*f/fN,inv=x=>xs?fL*Math.exp((x-L)/pw*Math.log(fN/fL)):(x-L)/pw*fN;st.geo={L,pw,inv};
+  const ref=st.ref&&st.ref.key===refKey()?st.ref:null;let mx=0;for(const t of D.traces)for(let k=1;k<Math.min(kV+1,t.arr.length);k++){const v=t.arr[k];if(v>mx)mx=v}if(ref)for(let k=1;k<ref.arr.length&&k*ref.df<=fN;k++)if(ref.arr[k]>mx)mx=ref.arr[k];if(!(mx>0))mx=1;
   const ylog=set.ys==='log';let Y,yt,yl;
   if(ylog){const top=Math.ceil(Math.log10(mx)+0.02),dec=D.q==='psd'?6:4,bot=top-dec;Y=v=>T+ph*(top-Math.log10(Math.max(v,1e-300)))/(top-bot);yt=[];for(let e=bot;e<=top;e++)yt.push(10**e);yl=v=>pow10(Math.round(Math.log10(v)))}
   else{const tk=ticks(0,mx*1.08,ph<260?4:5),top=tk.v[tk.v.length-1];Y=v=>T+ph*(1-v/top);yt=tk.v;const dd=decOf(tk.s);yl=v=>fmtD(v,dd)}
-  let xt,xl;if(xs){xt=[0.1,0.2,0.5,1,2,5,10,20,50,100,200,500].filter(f=>f>=fL&&f<=fN);xl=v=>fmt(v,2)}else{const tk=ticks(0,fN,W<520?4:8);xt=tk.v;const dd=decOf(tk.s);xl=v=>fmtD(v,dd)}
+  let xt,xl;if(xs){xt=[0.1,0.2,0.5,1,2,5,10,20,50,100,200,500].filter(f=>f>=fL&&f<=fN*1.0001);xl=v=>fmt(v,2)}else{const tk=ticks(0,fN,W<520?4:8);xt=tk.v;const dd=decOf(tk.s);xl=v=>fmtD(v,dd)}
   c.fillStyle=C.grid;const lo=set.fmin,hi=set.fmax;if(lo>0)c.fillRect(L,T,Math.max(0,X(lo)-L),ph);if(hi>0&&hi<fN)c.fillRect(X(hi),T,L+pw-X(hi),ph);
   frame(c,L,T,pw,ph,xt,yt,X,Y,xl,yl);c.fillStyle=C.mute;c.textAlign='right';c.textBaseline='bottom';c.fillText('Hz',L+pw-4,T+ph-4);
   c.save();c.beginPath();c.rect(L,T,pw,ph);c.clip();
   const trace=(arr,df,col,lw,dash)=>{c.strokeStyle=col;c.lineWidth=lw;c.setLineDash(dash||[]);c.beginPath();let pen=false;const k0=xs?Math.max(1,Math.ceil(fL/df)):0;for(let k=k0;k<arr.length;k++){const v=arr[k];if(!(v>0)||!isFinite(v)){if(!ylog&&v===0&&isFinite(v)){}else{pen=false;continue}}const x=X(k*df),y=Y(v);if(pen)c.lineTo(x,y);else c.moveTo(x,y);pen=true}c.stroke();c.setLineDash([])};
   if(ref)trace(ref.arr,ref.df,C.ref,1.4,[5,4]);for(const t of D.traces.slice().reverse())trace(t.arr,D.df,t.col,1.7);
-  const lab=[];D.peaks.slice(0,3).forEach((p,i)=>{const x=X(p.f),y=Math.max(T+30,Y(p.v)-8);c.fillStyle=C.acc;c.beginPath();c.moveTo(x,y);c.lineTo(x-5,y-8);c.lineTo(x+5,y-8);c.closePath();c.fill();
+  const lab=[];D.peaks.filter(p=>p.f<=fN).slice(0,3).forEach((p,i)=>{const x=X(p.f),y=Math.max(T+30,Y(p.v)-8);c.fillStyle=C.acc;c.beginPath();c.moveTo(x,y);c.lineTo(x-5,y-8);c.lineTo(x+5,y-8);c.closePath();c.fill();
     let ly=y-12;for(const q of lab)if(Math.abs(q.x-x)<62&&Math.abs(q.y-ly)<15)ly=q.y-15;lab.push({x,y:ly});c.font='600 12px Geist, system-ui, sans-serif';c.textAlign='center';c.textBaseline='bottom';c.lineWidth=4;c.strokeStyle=C.screen;const tx=fmtD(p.f,2)+' Hz';c.strokeText(tx,Math.min(Math.max(x,L+30),L+pw-30),ly);c.fillStyle=C.ink;c.fillText(tx,Math.min(Math.max(x,L+30),L+pw-30),ly)});
   if(st.cursor!=null){const f=st.cursor,k=Math.round(f/D.df),x=X(k*D.df);c.strokeStyle=C.ink;c.lineWidth=1;c.setLineDash([3,3]);c.beginPath();c.moveTo(x+.5,T);c.lineTo(x+.5,T+ph);c.stroke();c.setLineDash([]);
     const L2=[fmtD(k*D.df,2)+' Hz'].concat(D.traces.map(t=>(['X','Y','Z','Σ'][t.i])+'  '+fmt(t.arr[k],3)+' '+D.unit));c.font='12px Geist, system-ui, sans-serif';const bw=Math.max(...L2.map(s=>c.measureText(s).width))+16,bh=L2.length*17+8,bx=x+bw+10>L+pw?x-bw-8:x+8,by=T+8;
@@ -550,7 +554,7 @@ function drawTime(){const cv=$('#cvT');if(!cv.offsetParent)return;const{c,W,H}=p
   frame(c,L,T,pw,ph,xtk.v,ytk.v,X,Y,v=>fmtD(v,dx)+' s',v=>fmtD(v,dy));c.save();c.beginPath();c.rect(L,T,pw,ph);c.clip();lines(c,tt,ys.slice().reverse(),[C.z,C.y,C.x],X,Y,pw);c.restore()}
 function drawSg(){const cv=$('#cvG');if(!cv.offsetParent)return;const{c,W,H}=prep(cv),L=W<520?46:60,R=14,T=14,B=30,pw=W-L-R,ph=H-T-B,sg=st.sg;
   if(!sg){centerMsg(c,W,H,running?'Puffer füllt sich …':'„Messung starten“ für das Spektrogramm');return}
-  c.imageSmoothingEnabled=true;c.drawImage(sg.c,0,0,SGW,sg.rows,L,T,pw,ph);const fN=sg.fs/2,span=SGW*TICK/1000,X=t=>L+pw*(1+t/span),Y=f=>T+ph*(1-f/fN),xtk=ticks(-span,0,W<520?3:6),ytk=ticks(0,fN,5),dd=decOf(ytk.s);
+  const fN=set.fview>0?Math.min(set.fview,sg.fs/2):sg.fs/2,rv=Math.max(2,Math.min(sg.rows,Math.round(sg.rows*fN/(sg.fs/2))));c.imageSmoothingEnabled=true;c.drawImage(sg.c,0,sg.rows-rv,SGW,rv,L,T,pw,ph);const span=SGW*TICK/1000,X=t=>L+pw*(1+t/span),Y=f=>T+ph*(1-f/fN),xtk=ticks(-span,0,W<520?3:6),ytk=ticks(0,fN,5),dd=decOf(ytk.s);
   frame(c,L,T,pw,ph,xtk.v,ytk.v,X,Y,v=>v===0?'jetzt':fmtD(v,0)+' s',v=>fmtD(v,dd),true);c.fillStyle='#fff';c.textAlign='left';c.textBaseline='top';c.fillText('Hz',L+6,T+6)}
 function drawMic(){const cv=$('#cvM');if(!cv.offsetParent)return;const{c,W,H}=prep(cv),m=st.micObj,L=W<520?46:60,R=14,T=14,B=30,pw=W-L-R,ph=H-T-B;
   if(!m){centerMsg(c,W,H,'„Mikrofon starten“ für das Audio-Spektrum');return}
@@ -572,7 +576,7 @@ function render(){
   $('#rA').textContent=m?fmt(m.sum.arms*uA(),3):'–';
   if(m){const v=m.axes.map(r=>r.vpk),i=v.indexOf(Math.max(...v));$('#rV').textContent=fmt(v[i],3);$('#rVs').textContent='Achse '+'XYZ'[i]+(d&&isFinite(d.v[i])?' bei '+fmtD(d.v[i],1)+' Hz':'');$('#rK').textContent=fmt(m.sum.kb,3)}else{$('#rV').textContent='–';$('#rK').textContent='–';$('#rVs').textContent='stärkste Achse'}
   $('#fillB').style.width=Math.round(st.fill*100)+'%';
-  $('#fillT').textContent=isFinite(st.fs)&&st.N?'Block '+fmtD(st.N/st.fs,1)+' s · Δf '+fmt(st.fs/st.N,3)+' Hz · Nyquist '+fmtD(st.fs/2,1)+' Hz'+(st.fill<1?' · Puffer '+Math.round(st.fill*100)+' %':''):running?'Warte auf Daten …':'Noch keine Daten';
+  $('#fillT').textContent=isFinite(st.fs)&&st.N?'Block '+fmtD(st.N/st.fs,1)+' s · Δf '+fmt(st.fs/st.N,3)+' Hz · auswertbar ab ≈ '+fmt(Math.max(5*st.fs/st.N,set.fmin),2)+' Hz · Nyquist '+fmtD(st.fs/2,1)+' Hz'+(st.fill<1?' · Puffer '+Math.round(st.fill*100)+' %':''):running?'Warte auf Daten …':'Noch keine Daten';
   if(vis('fft'))renderFFT();if(vis('sg')){drawSg();$('#sgInfo').textContent='Dynamik 60 dB, hell = stark · '+({all:'Summe Σ',sum:'Summe Σ',x:'Achse X',y:'Achse Y',z:'Achse Z'})[set.axis]+', '+(set.qty==='v'?'Geschwindigkeit':set.qty==='d'?'Weg':'Beschleunigung')}
   if(vis('kv'))renderKV();if(vis('sens'))renderSens();if(vis('mic'))renderMic();if(vis('exp'))renderExp();if(vis('time')&&!running)drawTime()}
 function renderFFT(){const D=st.disp,isRot=set.ch==='rot',q=isRot&&(set.qty==='v'||set.qty==='d')?'a':set.qty;
@@ -622,7 +626,10 @@ let msgTo=null;function note(t,type){const el=$('#msg');$('#msgT').textContent=t
 function hideMsg(){$('#msg').className='msg'}
 function showTab(){$$('.tabs button').forEach(b=>{b.setAttribute('aria-selected',String(b.dataset.t===set.tab));if(b.dataset.t===set.tab)try{b.scrollIntoView({block:'nearest',inline:'nearest'})}catch(e){}});$$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+set.tab));if(!$('#v-'+set.tab)){set.tab='fft';return showTab()}requestAnimationFrame(()=>{render();redrawVisible()})}
 function updLegend(){const q=set.tq,col=AXC();$('#tUnit').textContent=q==='v'?'Schwinggeschwindigkeit in mm/s':q==='r'?'Drehrate in °/s':q==='o'?'Lagewinkel in °':q==='g'?'Beschleunigung inkl. g in '+uAL():'Beschleunigung in '+uAL()+', Mittelwert entfernt';$('#tLeg').innerHTML=legendHTML(q==='o'?[['α',col[0]],['β',col[1]],['γ',col[2]]]:[['X',col[0]],['Y',col[1]],['Z',col[2]]])}
+function applyProf(p){const fs=isFinite(st.fs)?st.fs:60,lowN=Math.min(8192,Math.max(1024,nextPow2(Math.ceil(fs*20))));const P={std:{fmin:1,fmax:0,N:512,fview:0},low:{fmin:0.5,fmax:20,N:lowN,fview:10},mach:{fmin:5,fmax:0,N:512,fview:0}}[p];if(!P)return;Object.assign(set,P);for(const k in P){const el=$('#s-'+k);if(el)el.value=String(P[k])}st.Aavg=st.Ravg=null;st.sg=null;st.max=null;save()}
 function changed(k){
+  if(k==='prof')applyProf(set.prof);
+  if(['fmin','fmax','N','fview'].includes(k)&&set.prof!=='custom'){set.prof='custom';$('#s-prof').value='custom';save()}
   if((k==='src'||k==='rate')&&running){stop();start()}
   if(['N','win','avg','ch','sig'].includes(k)){st.Aavg=st.Ravg=null;st.sg=null}
   if(['axis','qty'].includes(k))st.sg=null;
