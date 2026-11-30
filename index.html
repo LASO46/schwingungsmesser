@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141517">
+<title>Schwingungsmesser</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 30 30%22%3E%3Crect width=%2230%22 height=%2230%22 rx=%227%22 fill=%22%23111214%22/%3E%3Cpath d=%22M4 15h3l2-7 3 14 3-11 2 7 2-5 2 4h5%22 fill=%22none%22 stroke=%22%23ff4f00%22 stroke-width=%222.4%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work – ein Messgerät fürs Feld, nüchtern und dicht
+   IDEA Handmessgerät: Alu-Gehäuse, schwarzes Display, oranger Zeiger
+   PICTURE das Live-Spektrum mit markierten Peaks, groß unter den Anzeigen
+   COLOUR Alu #e9eaec, Schwarz, Orange #ff4f00; Nacht #141517
+   TYPE Geist für Text, Geist Mono für Messwerte
+   LAYOUT Kopfleiste, vier Anzeigen, Reiter, Diagramm, Bedienung; am Handy 2x2 Anzeigen */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f6f6f7,#1c1e21);--screen:light-dark(#ffffff,#0e0f11);--ink:light-dark(#111214,#eceef0);--mute:light-dark(#555a62,#9aa0a8);--line:light-dark(#c6c9ce,#2d3137);--grid:light-dark(#e3e5e8,#22252a);--acc:#ff4f00;--x:#ff4f00;--y:light-dark(#0b6fc7,#4aa8ff);--z:light-dark(#111214,#e6e8eb);--sum:light-dark(#b0105a,#ff6fa8);--ref:light-dark(#8a8f97,#6b7079);--rec:#d81e05}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.top{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;background:var(--bg);border-bottom:1px solid var(--line);padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left))}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;letter-spacing:-.01em;margin-right:auto}
+.brand svg{flex:none}
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:13px;padding:5px 11px;border-radius:99px;background:var(--panel);border:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--mute)}
+.pill.on i{background:var(--acc);animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.pill.on i{animation:none}}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
+.btn:hover{border-color:var(--mute)}
+.btn:active{transform:translateY(1px)}
+.btn:focus-visible,.tabs button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.on{background:var(--rec);border-color:var(--rec);color:#fff}
+.btn.sm{min-height:40px;padding:0 12px;font-size:14px}
+.btn[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#111}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right)) 48px max(16px,env(safe-area-inset-left))}
+.msg{display:none;margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:15px;align-items:flex-start;gap:12px}
+.msg.show{display:flex}
+.msg.err{border-color:var(--rec)}
+.msg p{margin:0;flex:1}
+.msg button{background:none;border:0;color:var(--mute);font-size:22px;line-height:1;cursor:pointer;padding:0 4px;min-height:32px}
+.read{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:14px}
+.read>div{background:var(--screen);padding:12px 14px 10px}
+.read .l{font-size:13px;color:var(--mute)}
+.read .v{font:600 clamp(26px,5.4vw,42px)/1.08 "Geist Mono",ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.02em}
+.read .u{font:500 14px Geist,system-ui,sans-serif;color:var(--mute);margin-left:5px;letter-spacing:0}
+.read .s{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.read>div:first-child .v{color:var(--acc)}
+.fill{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.fill b{flex:none;width:90px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.fill b i{display:block;height:100%;width:0;background:var(--acc)}
+.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin-top:12px;border-bottom:1px solid var(--line)}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;min-height:46px;padding:0 13px;background:none;border:0;border-bottom:3px solid transparent;color:var(--mute);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+.view{display:none;padding-top:14px}
+.view.on{display:block}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;margin-bottom:8px}
+.head h2{margin:0;font-size:17px;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--mute)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:16px;height:3px;border-radius:2px;background:currentColor}
+.legend .dash{background:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 7px)}
+.fig{position:relative;height:clamp(260px,44vh,470px);background:var(--screen);border:1px solid var(--line);border-radius:14px;overflow:hidden;touch-action:pan-y}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 12px;margin-top:12px;align-items:flex-end}
+.ctl label,.field{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:3px}
+.ctl .btns{display:flex;flex-wrap:wrap;gap:8px}
+select,input[type=number],input[type=text]{font:inherit;font-size:16px;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+input[type=number]{width:7.5em}
+input[type=text]{width:100%}
+.check{flex-direction:row!important;align-items:center;gap:8px!important;font-size:15px!important;color:var(--ink)!important;min-height:44px}
+.check input{width:22px;height:22px;accent-color:var(--acc)}
+.split{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:960px){.split{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.card h3{margin:0 0 8px;font-size:16px;font-weight:600}
+.card p{margin:6px 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-weight:600;font-size:13px;color:var(--mute)}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+.u{color:var(--mute);font-size:13px}
+tbody tr:last-child td{border-bottom:0}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;margin:0;font-size:15px}
+.kv dt{color:var(--mute)}
+.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.small{font-size:13px;color:var(--mute)}
+.exp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px;margin-top:10px}
+.exp button{text-align:left;padding:12px 14px;min-height:64px;border-radius:12px;border:1px solid var(--line);background:var(--screen);color:var(--ink);font:inherit;cursor:pointer}
+.exp button:hover{border-color:var(--acc)}
+.exp b{display:block;font-size:15px}
+.exp span{font-size:13px;color:var(--mute)}
+.recbox{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+.big{font:600 clamp(28px,6vw,40px)/1 "Geist Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.axes{display:flex;justify-content:center;padding:8px 0}
+ul.notes{margin:6px 0 0;padding-left:18px}
+ul.notes li{margin:4px 0}
+@media(max-width:600px){
+.read{grid-template-columns:repeat(2,minmax(0,1fr))}
+.brand{font-size:17px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.brand{grid-column:1;margin:0}
+.pill{grid-column:2;justify-self:end}
+#pillS{display:none}
+.top .btn{padding:0 10px}
+.hs{display:none}
+#tSens td:last-child{white-space:normal}
+table{font-size:13px}
+th,td{padding:6px 4px}
+.fig{height:clamp(240px,40vh,380px)}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="7" fill="#111214"/><path d="M4 15h3l2-7 3 14 3-11 2 7 2-5 2 4h5" fill="none" stroke="#ff4f00" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Schwingungsmesser
+  </div>
+  <span class="pill" id="pill"><i></i><span id="pillS"></span><span id="pillT">bereit</span></span>
+  <button class="btn primary" id="bStart">Messung starten</button>
+  <button class="btn" id="bRec">● Aufnahme</button>
+</header>
+
+<main class="wrap">
+  <div class="msg" id="msg" role="status"><p id="msgT"></p><button id="msgX" aria-label="Hinweis schließen">×</button></div>
+
+  <section class="read" aria-label="Messwerte">
+    <div><div class="l">Dominante Frequenz</div><div class="v"><span id="rF">–</span><span class="u">Hz</span></div><div class="s" id="rFs">Summe aller Achsen</div></div>
+    <div><div class="l">a<sub>eff</sub> Summe</div><div class="v"><span id="rA">–</span><span class="u" id="rAu">m/s²</span></div><div class="s" id="rAs">im Auswerteband</div></div>
+    <div><div class="l">v<sub>max</sub> Spitze</div><div class="v"><span id="rV">–</span><span class="u">mm/s</span></div><div class="s" id="rVs">stärkste Achse</div></div>
+    <div><div class="l">KB<sub>F,max</sub></div><div class="v"><span id="rK">–</span><span class="u">mm/s</span></div><div class="s">DIN 4150-2, Näherung</div></div>
+  </section>
+  <div class="fill"><b><i id="fillB"></i></b><span id="fillT">Noch keine Daten</span></div>
+
+  <nav class="tabs" role="tablist" aria-label="Ansichten">
+    <button data-t="fft" role="tab">Spektrum</button>
+    <button data-t="time" role="tab">Zeitsignal</button>
+    <button data-t="sg" role="tab">Spektrogramm</button>
+    <button data-t="kv" role="tab">Kennwerte</button>
+    <button data-t="sens" role="tab">Sensoren</button>
+    <button data-t="mic" role="tab">Mikrofon</button>
+    <button data-t="exp" role="tab">Aufnahme &amp; Export</button>
+    <button data-t="cfg" role="tab">Einstellungen</button>
+  </nav>
+
+  <!-- Spektrum -->
+  <section class="view" id="v-fft">
+    <div class="split">
+      <div>
+        <div class="head"><h2 id="sUnit">Amplitudenspektrum</h2><div class="legend" id="sLeg"></div></div>
+        <div class="fig"><canvas id="cvS" aria-label="FFT-Spektrum"></canvas></div>
+        <div class="ctl">
+          <label>Kanal<select id="s-ch"><option value="acc">Beschleunigung</option><option value="rot">Drehrate</option></select></label>
+          <label>Größe<select id="s-qty"><option value="a">Beschleunigung a</option><option value="v">Geschwindigkeit v</option><option value="d">Weg s</option><option value="psd">Leistungsdichte PSD</option></select></label>
+          <label>Achse<select id="s-axis"><option value="all">X, Y, Z</option><option value="sum">Summe Σ</option><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></label>
+          <label>Y-Achse<select id="s-ys"><option value="log">logarithmisch</option><option value="lin">linear</option></select></label>
+          <label>X-Achse<select id="s-xs"><option value="lin">linear</option><option value="log">logarithmisch</option></select></label>
+          <label>FFT-Länge<select id="s-N"><option>128</option><option>256</option><option>512</option><option>1024</option><option>2048</option><option>4096</option><option>8192</option></select></label>
+          <label>Fenster<select id="s-win"><option value="hann">Hann</option><option value="flat">Flat-Top</option><option value="rect">Rechteck</option></select></label>
+          <label>Mittelung<select id="s-avg"><option value="none">keine</option><option value="exp2">exponentiell 2 s</option><option value="exp5">exponentiell 5 s</option><option value="exp10">exponentiell 10 s</option><option value="lin">linear seit Reset</option><option value="peak">Spitzenwert halten</option></select></label>
+        </div>
+        <div class="ctl btns">
+          <button class="btn sm" id="bAvgR">Mittelung zurücksetzen</button>
+          <button class="btn sm" id="bFreeze" aria-pressed="false">Einfrieren</button>
+          <button class="btn sm" id="bRef" aria-pressed="false">Als Referenz merken</button>
+          <button class="btn sm" id="bPngS">Bild speichern</button>
+        </div>
+        <p class="small">Tippen oder ziehen im Diagramm setzt einen Messcursor. Der graue Bereich liegt außerhalb des Auswertebands.</p>
+      </div>
+      <div class="card">
+        <h3>Erkannte Frequenzen</h3>
+        <div class="scroll"><table id="tPk"><thead><tr><th>Nr.</th><th>f in Hz</th><th>U/min</th><th id="pkU">Ampl.</th><th>Achse</th><th>f/f₁</th></tr></thead><tbody></tbody></table></div>
+        <p class="small" id="pkInfo">Peaks mit parabolischer Interpolation, Schwelle −30 dB unter dem stärksten Peak.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Zeitsignal -->
+  <section class="view" id="v-time">
+    <div class="head"><h2 id="tUnit">Beschleunigung in m/s²</h2><div class="legend" id="tLeg"></div></div>
+    <div class="fig"><canvas id="cvT" aria-label="Zeitsignal"></canvas></div>
+    <div class="ctl">
+      <label>Signal<select id="s-tq"><option value="a">Beschleunigung (Mittelwert entfernt)</option><option value="g">Beschleunigung inkl. g (roh)</option><option value="v">Geschwindigkeit (letzter Block)</option><option value="r">Drehrate</option><option value="o">Lage α, β, γ</option></select></label>
+      <label>Zeitfenster<select id="s-twin"><option value="2">2 s</option><option value="5">5 s</option><option value="10">10 s</option><option value="30">30 s</option><option value="60">60 s</option><option value="120">120 s</option></select></label>
+      <div class="btns"><button class="btn sm" id="bPngT">Bild speichern</button></div>
+    </div>
+  </section>
+
+  <!-- Spektrogramm -->
+  <section class="view" id="v-sg">
+    <div class="head"><h2>Spektrogramm (Wasserfall)</h2><span class="small" id="sgInfo">Dynamik 60 dB, hell = stark. Achse und Größe wie im Reiter Spektrum.</span></div>
+    <div class="fig"><canvas id="cvG" aria-label="Spektrogramm"></canvas></div>
+    <div class="ctl btns"><button class="btn sm" id="bSgR">Leeren</button><button class="btn sm" id="bPngG">Bild speichern</button></div>
+  </section>
+
+  <!-- Kennwerte -->
+  <section class="view" id="v-kv">
+    <div class="grid2">
+      <div class="card">
+        <h3>Kennwerte im aktuellen Block</h3>
+        <div class="scroll"><table id="tKv"><thead><tr><th>Kennwert</th><th>X</th><th>Y</th><th>Z</th><th>Σ</th></tr></thead><tbody></tbody></table></div>
+        <p class="small" id="kvInfo"></p>
+      </div>
+      <div>
+        <div class="card">
+          <h3>Maximalwerte seit Reset</h3>
+          <div class="scroll"><table id="tMax"><thead><tr><th>Achse</th><th>v<sub>max</sub> mm/s</th><th>bei f Hz</th><th class="hs">Uhrzeit</th><th>a<sub>max</sub> <span class="uA">m/s²</span></th><th>KB<sub>F</sub> mm/s</th></tr></thead><tbody></tbody></table></div>
+          <div class="ctl btns"><button class="btn sm" id="bMaxR">Maxima zurücksetzen</button></div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h3>Lage und Umgebung</h3>
+          <dl class="kv" id="kvEnv"></dl>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h3>Messkette</h3>
+          <dl class="kv" id="kvChain"></dl>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sensoren -->
+  <section class="view" id="v-sens">
+    <div class="split">
+      <div class="card">
+        <h3>Verfügbare Sensoren</h3>
+        <div class="scroll"><table id="tSens"><thead><tr><th>Sensor</th><th>Status</th><th>Rate</th><th>Aktuelle Werte</th></tr></thead><tbody></tbody></table></div>
+        <p class="small">Welche Sensoren ein Browser freigibt, hängt von Gerät, Browser und Einstellungen ab. Magnetfeld und Umgebungslicht gibt es nur in Chrome mit aktivierten Sensor-Funktionen.</p>
+      </div>
+      <div class="card">
+        <h3>Achsen des Handys</h3>
+        <div class="axes">
+          <svg width="230" height="230" viewBox="0 0 230 230" role="img" aria-label="Achsen: X nach rechts, Y nach oben, Z aus dem Display">
+            <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>
+            <rect x="72" y="40" width="86" height="160" rx="16" fill="var(--screen)" stroke="var(--ink)" stroke-width="3"/>
+            <rect x="80" y="56" width="70" height="124" rx="6" fill="none" stroke="var(--line)" stroke-width="2"/>
+            <rect x="104" y="46" width="22" height="4" rx="2" fill="var(--line)"/>
+            <line x1="115" y1="118" x2="208" y2="118" stroke="var(--x)" stroke-width="3.5" marker-end="url(#ah)"/>
+            <line x1="115" y1="118" x2="115" y2="14" stroke="var(--y)" stroke-width="3.5" marker-end="url(#ah)"/>
+            <circle cx="115" cy="118" r="11" fill="var(--screen)" stroke="var(--z)" stroke-width="3"/>
+            <circle cx="115" cy="118" r="3.5" fill="var(--z)"/>
+            <text x="200" y="108" font-size="16" font-weight="700" fill="var(--x)">X</text>
+            <text x="124" y="22" font-size="16" font-weight="700" fill="var(--y)">Y</text>
+            <text x="92" y="146" font-size="16" font-weight="700" fill="var(--z)">Z</text>
+          </svg>
+        </div>
+        <p class="small">X nach rechts, Y zur Oberkante, Z aus dem Display heraus (Handy hochkant, Display nach oben). Drehrate X/Y/Z ist die Drehung um diese Achsen (β, γ, α).</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Mikrofon -->
+  <section class="view" id="v-mic">
+    <div class="head"><h2>Mikrofon-Spektrum</h2><span class="small">Unkalibriert in dBFS, ohne Rauschunterdrückung und Pegelautomatik soweit der Browser es zulässt</span></div>
+    <div class="fig"><canvas id="cvM" aria-label="Mikrofon-Spektrum"></canvas></div>
+    <div class="ctl">
+      <div class="btns"><button class="btn sm" id="bMic">Mikrofon starten</button></div>
+      <label>Kalibrier-Offset in dB<input type="number" id="s-micoff" step="0.1"></label>
+    </div>
+    <div class="card" style="margin-top:14px"><dl class="kv" id="kvMic"></dl></div>
+  </section>
+
+  <!-- Export -->
+  <section class="view" id="v-exp">
+    <div class="card">
+      <h3>Aufnahme</h3>
+      <div class="recbox">
+        <div><div class="big" id="recClock">00:00</div><div class="small" id="recInfo">Keine Aufnahme</div></div>
+        <button class="btn" id="bRec2">● Aufnahme</button>
+        <label class="field">Startverzögerung<select id="s-delay"><option value="0">sofort</option><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option></select></label>
+        <label class="field">Dauer<select id="s-dur"><option value="0">bis Stopp</option><option value="10">10 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option><option value="600">10 min</option></select></label>
+      </div>
+      <label class="field" style="margin-top:12px">Messort, Notiz<input type="text" id="s-note" placeholder="z. B. Decke OG, Feldmitte, Pumpe P2 in Betrieb" maxlength="200"></label>
+      <p class="small">Die Startverzögerung gibt Zeit, das Handy abzulegen, ohne dass das Berühren mitgemessen wird.</p>
+    </div>
+    <h3 style="margin:20px 0 0;font-size:16px">Export</h3>
+    <p class="small" id="expSrc">Ohne Aufnahme werden die letzten 120 s aus dem Livepuffer exportiert.</p>
+    <div class="exp">
+      <button id="eRaw"><b>Rohdaten (CSV)</b><span>Alle Sensorwerte mit Zeitstempel, so wie sie ankommen</span></button>
+      <button id="eProc"><b>Aufbereitet (CSV)</b><span>Gleichmäßig abgetastet: a, v, s und KB<sub>F</sub> je Achse</span></button>
+      <button id="eSpec"><b>Spektrum (CSV)</b><span>Welch-Mittelung über die Daten: a, v, s und PSD je Achse</span></button>
+      <button id="eKv"><b>Kennwerte (CSV)</b><span>Effektiv-, Spitzen- und Maximalwerte, dominante Frequenzen</span></button>
+      <button id="eJson"><b>Komplett (JSON)</b><span>Metadaten, Einstellungen, alle Datenströme und Kennwerte</span></button>
+    </div>
+    <div class="ctl">
+      <label>CSV-Format<select id="s-csv"><option value="de">Excel deutsch ( ; und , )</option><option value="int">international ( , und . )</option></select></label>
+      <label class="check" id="shareWrap"><input type="checkbox" id="s-share"> Über das Teilen-Menü senden</label>
+    </div>
+  </section>
+
+  <!-- Einstellungen -->
+  <section class="view" id="v-cfg">
+    <div class="grid2">
+      <div class="card">
+        <h3>Erfassung</h3>
+        <div class="ctl" style="margin-top:0">
+          <label>Sensorquelle<select id="s-src"><option value="auto">automatisch</option><option value="motion">DeviceMotion (iPhone und Android)</option><option value="generic">Generic Sensor API (Android Chrome)</option><option value="demo">Demo-Signal (ohne Sensor)</option></select></label>
+          <label>Gewünschte Rate<select id="s-rate"><option value="60">60 Hz</option><option value="100">100 Hz</option><option value="200">200 Hz</option><option value="500">500 Hz</option></select></label>
+          <label>Analysesignal<select id="s-sig"><option value="raw">roh inkl. g, Trend entfernt</option><option value="lin">ohne g (Sensorfusion)</option></select></label>
+        </div>
+        <div class="ctl">
+          <label>Auswerteband von Hz<input type="number" id="s-fmin" min="0" step="0.1"></label>
+          <label>bis Hz (0 = Nyquist)<input type="number" id="s-fmax" min="0" step="1"></label>
+          <label>Einheit Beschleunigung<select id="s-unit"><option value="ms2">m/s²</option><option value="mg">mg</option></select></label>
+        </div>
+        <p class="small">Die gewünschte Rate gilt nur für die Generic Sensor API. Was tatsächlich ankommt, steht oben in der Statusanzeige.</p>
+      </div>
+      <div class="card">
+        <h3>Was das Handy messen kann</h3>
+        <ul class="notes">
+          <li>Browser liefern meist 60 bis 100 Werte pro Sekunde. Auswertbar ist damit der Bereich bis etwa zur halben Rate (Nyquist), also rund 30 bis 50 Hz.</li>
+          <li>Handys haben kein Anti-Alias-Filter für die Browser-Daten. Anteile oberhalb Nyquist erscheinen gespiegelt bei tieferen Frequenzen.</li>
+          <li>Das Grundrauschen typischer MEMS-Sensoren liegt bei etwa 0,005 bis 0,03 m/s². Bei 10 Hz entspricht das rund 0,1 bis 0,5 mm/s. Mit „Als Referenz merken“ lässt sich eine Ruhemessung einblenden.</li>
+          <li>Handy ohne Hülle flach und fest auflegen, bei Bedarf beschweren. Bildschirm bleibt während der Messung an.</li>
+          <li>Geschwindigkeit und Weg entstehen durch Integration im Frequenzbereich innerhalb des Auswertebands. KB<sub>F</sub> nutzt die Bewertung nach DIN 4150-2 (Hochpass 5,6 Hz, τ = 0,125 s). Das ersetzt keine Messung mit kalibriertem Messgerät.</li>
+          <li>Sensoren funktionieren nur über HTTPS. Auf dem iPhone fragt Safari beim Start nach der Erlaubnis für „Bewegung und Ausrichtung“.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+{
+'use strict';
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const G0=9.80665,R2D=180/Math.PI,TAU=2*Math.PI,LIVE_S=120,SGW=240,TICK=250;
+const DEF={tab:'fft',src:'auto',rate:200,sig:'raw',N:512,win:'hann',avg:'exp5',axis:'all',qty:'a',ys:'log',xs:'lin',fmin:1,fmax:0,unit:'ms2',twin:5,tq:'a',csv:'de',delay:3,dur:0,ch:'acc',share:'0',note:'',micoff:0};
+const NUMK=['rate','N','fmin','fmax','twin','delay','dur','micoff'];
+const set=Object.assign({},DEF);
+try{Object.assign(set,JSON.parse(localStorage.getItem('schwingungsmesser')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('schwingungsmesser',JSON.stringify(set))}catch(e){}};
+
+/* ---------- Zustand ---------- */
+const live={m:[],o:[],mag:[],lux:[],mic:[]};
+let rec=null,recState='idle',cdTimer=null,running=false,srcName='',t0=performance.now(),stopFns=[],wake=null,lastHeading=NaN,motionInterval=NaN;
+const sens={mag:'',lux:''};
+const st={fs:NaN,jit:NaN,fill:0,N:0,Aavg:null,Ains:null,Ravg:null,met:null,rot:null,dom:null,disp:null,max:null,ref:null,freeze:false,cursor:null,geo:null,sg:null,cd:0,micObj:null,micV:null,micMax:null};
+
+/* ---------- Format ---------- */
+const nfC={};
+const fmtD=(v,d)=>(v==null||!isFinite(v))?'–':(nfC[d]||(nfC[d]=new Intl.NumberFormat('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:false}))).format(v);
+const fmt=(v,sig=3)=>{if(v==null||!isFinite(v))return'–';const a=Math.abs(v);const d=a===0?0:Math.max(0,Math.min(6,sig-1-Math.floor(Math.log10(a))));return fmtD(v,d)};
+const clock=s=>{s=Math.max(0,Math.floor(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+const uA=()=>set.unit==='mg'?1e3/G0:1;
+const uAL=()=>set.unit==='mg'?'mg':'m/s²';
+const SUP={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
+const pow10=e=>e===0?'1':e===1?'10':'10'+String(e).split('').map(ch=>SUP[ch]).join('');
+
+/* ---------- Farben für Canvas ---------- */
+const C={};
+function resolveColors(){const s=document.createElement('span');s.style.display='none';document.body.appendChild(s);for(const k of['bg','ink','mute','line','grid','screen','x','y','z','sum','ref','acc']){s.style.color='var(--'+k+')';C[k]=getComputedStyle(s).color}s.remove()}
+const AXC=()=>[C.x,C.y,C.z,C.sum];
+const FONT='12px Geist, system-ui, sans-serif';
+
+/* ---------- Mathematik ---------- */
+function fft(re,im,inv){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+  for(let len=2;len<=n;len<<=1){const h=len>>1,ang=(inv?TAU:-TAU)/len,wr=Math.cos(ang),wi=Math.sin(ang);for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let j=0;j<h;j++){const a=i+j,b=a+h,tr=re[b]*cr-im[b]*ci,ti=re[b]*ci+im[b]*cr;re[b]=re[a]-tr;im[b]=im[a]-ti;re[a]+=tr;im[a]+=ti;const nc=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=nc}}}
+  if(inv)for(let i=0;i<n;i++){re[i]/=n;im[i]/=n}}
+const winC={};
+function getWin(type,N){const key=type+N;if(winC[key])return winC[key];const w=new Float64Array(N);for(let n=0;n<N;n++){const x=TAU*n/N;w[n]=type==='rect'?1:type==='flat'?0.21557895-0.41663158*Math.cos(x)+0.277263158*Math.cos(2*x)-0.083578947*Math.cos(3*x)+0.006947368*Math.cos(4*x):0.5-0.5*Math.cos(x)}let s=0,s2=0;for(const v of w){s+=v;s2+=v*v}return winC[key]={w,cg:s/N,s2}}
+function detrend(x){const n=x.length,y=new Float64Array(n);let sx=0,sy=0,sxx=0,sxy=0;for(let i=0;i<n;i++){sx+=i;sy+=x[i];sxx+=i*i;sxy+=i*x[i]}const den=n*sxx-sx*sx,b=den?(n*sxy-sx*sy)/den:0,a=(sy-b*sx)/n;for(let i=0;i<n;i++)y[i]=x[i]-a-b*i;return y}
+function taper(x,frac){const n=x.length,m=Math.floor(n*frac/2);for(let i=0;i<m;i++){const w=0.5-0.5*Math.cos(Math.PI*i/m);x[i]*=w;x[n-1-i]*=w}return x}
+const nextPow2=n=>{let p=1;while(p<n)p<<=1;return p};
+function lowerIdx(a,t){let lo=0,hi=a.length-1;while(lo<hi){const m=(lo+hi)>>1;if(a[m][0]<t)lo=m+1;else hi=m}return lo}
+function fsRows(rows,from){const n=rows.length,s0=Math.max(1,from==null?1:from),d=[];for(let i=s0;i<n;i++){const dt=rows[i][0]-rows[i-1][0];if(dt>0&&dt<0.5)d.push(dt)}if(d.length<5)return{fs:NaN,jit:NaN};const srt=d.slice().sort((a,b)=>a-b),med=srt[srt.length>>1];let s=0,s2=0,c=0;for(const x of d){if(x<3*med){s+=x;s2+=x*x;c++}}const mu=s/c;return{fs:1/mu,jit:Math.sqrt(Math.max(0,s2/c-mu*mu))/mu*100}}
+function resample(rows,cols,fs,tA,n){const X=cols.map(()=>new Float64Array(n));let i=Math.max(0,lowerIdx(rows,tA)-1);const last=rows.length-1;for(let k=0;k<n;k++){const t=tA+k/fs;while(i<last-1&&rows[i+1][0]<=t)i++;const a=rows[i],b=rows[Math.min(i+1,last)],dt=b[0]-a[0];let u=dt>0?(t-a[0])/dt:0;u=u<0?0:u>1?1:u;for(let c=0;c<cols.length;c++){const va=a[cols[c]],vb=b[cols[c]];X[c][k]=isFinite(va)&&isFinite(vb)?va+(vb-va)*u:isFinite(va)?va:isFinite(vb)?vb:0}}return X}
+function colsOf(rows){const r=rows[rows.length-1];if(!r)return[4,5,6];const lin=isFinite(r[1]),g=isFinite(r[4]);return(set.sig==='lin'&&lin)||!g?[1,2,3]:[4,5,6]}
+function band(f){const lo=set.fmin,hi=set.fmax;let g=1;if(lo>0){if(f<lo/2)return 0;if(f<lo)g*=0.5-0.5*Math.cos(Math.PI*(f-lo/2)/(lo/2))}if(hi>0&&f>hi){if(f>=hi*1.25)return 0;g*=0.5+0.5*Math.cos(Math.PI*(f-hi)/(hi*0.25))}return g}
+/* Integration im Frequenzbereich: a -> v (1/jω) -> s (1/jω)², KB-Bewertung |H| = 1/sqrt(1+(5,6/f)²) */
+function integ(x,fs){const P=x.length,re=Float64Array.from(x),im=new Float64Array(P);fft(re,im,false);const df=fs/P,mk=()=>[new Float64Array(P),new Float64Array(P)],A=mk(),V=mk(),D=mk(),K=mk();
+  for(let k=0;k<P;k++){const f=(k<=P/2?k:k-P)*df,af=Math.abs(f),g=band(af);if(g===0)continue;const r=re[k]*g,i=im[k]*g;A[0][k]=r;A[1][k]=i;if(af>0){const w=TAU*f,vr=i/w,vi=-r/w;V[0][k]=vr;V[1][k]=vi;D[0][k]=vi/w;D[1][k]=-vr/w;const h=1/Math.sqrt(1+(5.6/af)**2);K[0][k]=vr*h;K[1][k]=vi*h}}
+  for(const z of[A,V,D,K])fft(z[0],z[1],true);return{a:A[0],v:V[0],d:D[0],kb:K[0]}}
+function rms(a,i0,i1){let s=0;for(let i=i0;i<i1;i++)s+=a[i]*a[i];return Math.sqrt(s/Math.max(1,i1-i0))}
+function pk(a,i0,i1){let mx=-Infinity,mn=Infinity;for(let i=i0;i<i1;i++){if(a[i]>mx)mx=a[i];if(a[i]<mn)mn=a[i]}return[Math.max(mx,-mn),mx-mn]}
+function vecPk(ar,i0,i1){let m=0;for(let i=i0;i<i1;i++){const v=ar[0][i]**2+ar[1][i]**2+ar[2][i]**2;if(v>m)m=v}return Math.sqrt(m)}
+function metFromSig(ax,fs,i0,i1){const al=1-Math.exp(-1/(fs*0.125)),R={axes:[],fs,i0,i1,sig:ax};
+  for(const s of ax){const r={arms:rms(s.a,i0,i1)};[r.apk,r.app]=pk(s.a,i0,i1);r.vrms=rms(s.v,i0,i1)*1e3;let p=pk(s.v,i0,i1);r.vpk=p[0]*1e3;r.vpp=p[1]*1e3;p=pk(s.d,i0,i1);r.dpk=p[0]*1e6;r.dpp=p[1]*1e6;let y=0,kb=0;for(let i=0;i<i1;i++){const v=s.kb[i]*1e3;y+=al*(v*v-y);if(i>=i0&&y>kb)kb=y}r.kb=Math.sqrt(kb);r.crest=r.apk/r.arms;R.axes.push(r)}
+  const S={arms:Math.hypot(...R.axes.map(r=>r.arms)),vrms:Math.hypot(...R.axes.map(r=>r.vrms)),apk:vecPk(ax.map(s=>s.a),i0,i1),vpk:vecPk(ax.map(s=>s.v),i0,i1)*1e3,dpk:vecPk(ax.map(s=>s.d),i0,i1)*1e6,kb:Math.max(...R.axes.map(r=>r.kb))};S.crest=S.apk/S.arms;R.sum=S;return R}
+function metrics(blk){const {N,fs,X}=blk;const ax=X.map(x=>integ(taper(detrend(x),0.1),fs));return metFromSig(ax,fs,Math.floor(N*0.06),Math.ceil(N*0.94))}
+function spectrum(blk){const {N,fs,X}=blk,W=getWin(set.win,N),H=N/2+1,P=[];for(const x of X){const re=detrend(x),im=new Float64Array(N);for(let i=0;i<N;i++)re[i]*=W.w[i];fft(re,im,false);const p=new Float64Array(H),sc=2/(N*W.cg);for(let k=0;k<H;k++){const a=Math.hypot(re[k],im[k])*(k===0||k===N/2?sc/2:sc);p[k]=a*a}P.push(p)}const S=new Float64Array(H);for(let k=0;k<H;k++)S[k]=P[0][k]+P[1][k]+P[2][k];P.push(S);return{N,fs,df:fs/N,P,cg:W.cg,s2:W.s2}}
+function average(prev,cur,tE){const mode=set.avg;
+  if(!prev||prev.N!==cur.N||Math.abs(prev.fs-cur.fs)/cur.fs>0.03||prev.mode!==mode)return{N:cur.N,fs:cur.fs,df:cur.df,cg:cur.cg,s2:cur.s2,mode,P:cur.P.map(p=>Float64Array.from(p)),sum:cur.P.map(p=>Float64Array.from(p)),n:1,tL:tE};
+  prev.fs=cur.fs;prev.df=cur.df;
+  if(mode==='none')prev.P=cur.P.map(p=>Float64Array.from(p));
+  else if(mode==='peak')prev.P.forEach((p,i)=>{const c=cur.P[i];for(let k=0;k<p.length;k++)if(c[k]>p[k])p[k]=c[k]});
+  else if(mode==='lin'){if(tE-prev.tL>=cur.N/2/cur.fs){prev.tL=tE;prev.n++;prev.sum.forEach((s,i)=>{const c=cur.P[i];for(let k=0;k<s.length;k++)s[k]+=c[k]});prev.P=prev.sum.map(s=>s.map(v=>v/prev.n))}}
+  else{const tau={exp2:2,exp5:5,exp10:10}[mode]||5,al=1-Math.exp(-TICK/1000/tau);prev.P.forEach((p,i)=>{const c=cur.P[i];for(let k=0;k<p.length;k++)p[k]+=al*(c[k]-p[k])});prev.n++}
+  return prev}
+const cutV=()=>set.fmin>0?set.fmin:0.5;
+function conv(p,k,sp,q,isRot){const f=k*sp.df,a=Math.sqrt(p),psd=p*sp.N*sp.N*sp.cg*sp.cg/(2*sp.fs*sp.s2);if(isRot)return q==='psd'?psd:a;const u=uA();
+  if(q==='v')return f>=cutV()?a/(TAU*f)*1e3:NaN;if(q==='d')return f>=cutV()?a/((TAU*f)**2)*1e6:NaN;if(q==='psd')return psd*u*u;return a*u}
+function qUnit(q,isRot){if(isRot)return q==='psd'?'(°/s)²/Hz':'°/s';return q==='v'?'mm/s':q==='d'?'µm':q==='psd'?'('+uAL()+')²/Hz':uAL()}
+function findPeaks(arr,df,fLo,fHi,maxN){const H=arr.length,k0=Math.max(1,Math.ceil(fLo/df)),k1=Math.min(H-2,fHi>0?Math.floor(fHi/df):H-2);let mx=0;for(let k=k0;k<=k1;k++)if(arr[k]>mx)mx=arr[k];if(!(mx>0))return[];
+  const c=[];for(let k=k0;k<=k1;k++){const v=arr[k];if(v>mx*0.0316&&arr[k-1]>0&&v>arr[k-1]&&v>=(arr[k+1]||0))c.push(k)}c.sort((a,b)=>arr[b]-arr[a]);const out=[];
+  for(const k of c){if(out.some(o=>Math.abs(o.k-k)<3))continue;let d=0,v=arr[k];if(arr[k+1]>0){const a=Math.log(arr[k-1]),b=Math.log(arr[k]),g=Math.log(arr[k+1]),den=a-2*b+g;d=den<0?0.5*(a-g)/den:0;if(!isFinite(d)||Math.abs(d)>1)d=0;else v=Math.exp(b-0.25*(a-g)*d)}out.push({k,f:(k+d)*df,v});if(out.length>=maxN)break}
+  return out}
+function domF(sp){if(!sp)return null;const H=sp.P[0].length,o={a:[],v:[]};for(let i=0;i<4;i++){const a=new Float64Array(H),v=new Float64Array(H);for(let k=0;k<H;k++){a[k]=Math.sqrt(sp.P[i][k]);const f=k*sp.df;v[k]=f>=cutV()?a[k]/f:0}const pa=findPeaks(a,sp.df,set.fmin>0?set.fmin:0.2,set.fmax,1)[0],pv=findPeaks(v,sp.df,cutV(),set.fmax,1)[0];o.a.push(pa?pa.f:NaN);o.v.push(pv?pv.f:NaN)}return o}
+
+/* ---------- Erfassung ---------- */
+const N3=v=>v==null||v===''?NaN:+v;
+const okTs=ts=>(ts&&Math.abs(ts-performance.now())<5000)?ts:performance.now();
+const nowT=()=>(performance.now()-t0)/1000;
+function pushRow(k,row){live[k].push(row);if(recState==='rec'&&rec)rec[k].push(row)}
+function pushM(ts,a,g,r){pushRow('m',[(ts-t0)/1000,N3(a[0]),N3(a[1]),N3(a[2]),N3(g[0]),N3(g[1]),N3(g[2]),N3(r[0]),N3(r[1]),N3(r[2])])}
+function onMotion(e){const a=e.acceleration||{},g=e.accelerationIncludingGravity||{},r=e.rotationRate||{};if(a.x==null&&g.x==null)return;if(e.interval)motionInterval=e.interval<1?e.interval*1000:e.interval;pushM(okTs(e.timeStamp),[a.x,a.y,a.z],[g.x,g.y,g.z],[r.beta,r.gamma,r.alpha])}
+function onOri(e){if(e.alpha==null&&e.beta==null&&e.gamma==null)return;const hd=e.webkitCompassHeading!=null?e.webkitCompassHeading:lastHeading;pushRow('o',[(okTs(e.timeStamp)-t0)/1000,N3(e.alpha),N3(e.beta),N3(e.gamma),N3(hd)])}
+function onOriAbs(e){if(e.alpha!=null)lastHeading=(360-e.alpha)%360}
+async function startGeneric(){const fq=set.rate;
+  if(navigator.permissions){for(const n of['accelerometer','gyroscope']){let p=null;try{p=await navigator.permissions.query({name:n})}catch(e){}if(p&&p.state==='denied')throw new Error('Der Browser sperrt den Sensor „'+n+'“. In den Website-Einstellungen „Bewegungssensoren“ erlauben.')}}
+  const acc=new Accelerometer({frequency:fq});let lin=null,gyr=null;try{lin=new LinearAccelerationSensor({frequency:fq})}catch(e){}try{gyr=new Gyroscope({frequency:fq})}catch(e){}
+  const L={l:[NaN,NaN,NaN],w:[NaN,NaN,NaN]};
+  if(lin)lin.addEventListener('reading',()=>{L.l=[lin.x,lin.y,lin.z]});
+  if(gyr)gyr.addEventListener('reading',()=>{L.w=[gyr.x*R2D,gyr.y*R2D,gyr.z*R2D]});
+  acc.addEventListener('reading',()=>pushM(okTs(acc.timestamp),L.l,[acc.x,acc.y,acc.z],L.w));
+  stopFns.push(()=>{for(const s of[acc,lin,gyr])if(s)try{s.stop()}catch(e){}});
+  await new Promise((res,rej)=>{const to=setTimeout(()=>rej(new Error('Sensor antwortet nicht')),2500);acc.addEventListener('activate',()=>{clearTimeout(to);res()},{once:true});acc.addEventListener('error',ev=>{clearTimeout(to);rej(ev.error||new Error('Sensorfehler'))},{once:true});acc.start()});
+  for(const s of[lin,gyr])if(s){s.addEventListener('error',()=>{});try{s.start()}catch(e){}}}
+function startExtras(){
+  if('Magnetometer' in window){try{const s=new Magnetometer({frequency:10});s.addEventListener('reading',()=>pushRow('mag',[(okTs(s.timestamp)-t0)/1000,s.x,s.y,s.z]));s.addEventListener('error',e=>{sens.mag=e.error&&e.error.name==='NotAllowedError'?'verweigert':'nicht verfügbar'});s.start();sens.mag='gestartet';stopFns.push(()=>s.stop())}catch(e){sens.mag='nicht verfügbar'}}else sens.mag='vom Browser nicht angeboten';
+  if('AmbientLightSensor' in window){try{const s=new AmbientLightSensor({frequency:5});s.addEventListener('reading',()=>pushRow('lux',[(okTs(s.timestamp)-t0)/1000,s.illuminance]));s.addEventListener('error',e=>{sens.lux=e.error&&e.error.name==='NotAllowedError'?'verweigert':'nicht verfügbar'});s.start();sens.lux='gestartet';stopFns.push(()=>s.stop())}catch(e){sens.lux='nicht verfügbar'}}else sens.lux='vom Browser nicht angeboten'}
+function startDemo(){const fs=100,tS=performance.now(),f1=12.3;let n=0,sd=12345;const rnd=()=>{sd=sd*16807%2147483647;return sd/2147483647},gau=()=>{let s=0;for(let i=0;i<6;i++)s+=rnd();return(s-3)*1.4142};
+  const id=setInterval(()=>{const now=performance.now();while(tS+n*1000/fs<=now){const t=n/fs,w=TAU*f1*t,ax=0.10*Math.sin(w)+0.035*Math.sin(2*w+1)+0.006*gau(),ay=0.06*Math.sin(w+0.5)+0.02*Math.sin(3*w)+0.006*gau(),az=0.08*Math.sin(w+1.3)+0.04*Math.sin(TAU*7.8*t)*(1+0.5*Math.sin(TAU*0.1*t))+0.008*gau();
+    pushM(tS+t*1000+(rnd()-0.5)*1.2,[ax,ay,az],[ax+0.05,ay+0.17,az+G0],[0.4*Math.sin(w)+0.05*gau(),0.25*Math.sin(w+0.7)+0.05*gau(),0.08*gau()]);n++}
+    pushRow('o',[(now-t0)/1000,32.5,1.2+0.02*gau(),-0.8+0.02*gau(),327.5])},40);
+  stopFns.push(()=>clearInterval(id));sens.mag='Demo: nicht simuliert';sens.lux='Demo: nicht simuliert'}
+async function lockOn(){try{if('wakeLock' in navigator&&document.visibilityState==='visible')wake=await navigator.wakeLock.request('screen')}catch(e){}}
+function stopSources(){removeEventListener('devicemotion',onMotion);removeEventListener('deviceorientation',onOri);removeEventListener('deviceorientationabsolute',onOriAbs);for(const f of stopFns){try{f()}catch(e){}}stopFns=[];try{if(wake)wake.release()}catch(e){}wake=null}
+function resetAna(){st.Aavg=st.Ravg=st.Ains=st.met=st.rot=st.dom=st.disp=st.max=st.sg=null;st.fill=0;st.fs=NaN}
+async function start(){if(running)return;
+  let permP=null;
+  if(set.src!=='demo'&&typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
+    permP=Promise.all([DeviceMotionEvent.requestPermission(),(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function')?DeviceOrientationEvent.requestPermission().catch(()=>'denied'):'granted'])}
+  for(const k in live)live[k]=[];t0=performance.now();resetAna();hideMsg();running=true;
+  try{
+    if(set.src==='demo'){startDemo();srcName='Demo-Signal'}
+    else{
+      if(!window.isSecureContext)throw new Error('Sensoren brauchen eine HTTPS-Verbindung. Seite über https:// öffnen oder unter Einstellungen das Demo-Signal wählen.');
+      if(permP){let pm='denied';try{pm=(await permP)[0]}catch(e){}if(pm!=='granted')throw new Error('Zugriff auf Bewegung und Ausrichtung wurde nicht erlaubt. In Safari über „aA“ → Website-Einstellungen → „Bewegung und Ausrichtung“ erlauben und die Seite neu laden.')}
+      let ok=false;
+      if((set.src==='auto'||set.src==='generic')&&'Accelerometer' in window){try{await startGeneric();ok=true;srcName='Generic Sensor'}catch(e){stopSources();if(set.src==='generic')throw e}}
+      if(!ok){if(!('DeviceMotionEvent' in window))throw new Error('Dieser Browser bietet keine Bewegungssensoren an.');addEventListener('devicemotion',onMotion);srcName='DeviceMotion'}
+      addEventListener('deviceorientation',onOri);addEventListener('deviceorientationabsolute',onOriAbs);startExtras()}
+    lockOn();
+    setTimeout(()=>{if(running&&!live.m.length)note('Es kommen keine Sensordaten an. Am PC gibt es meist keinen Beschleunigungssensor: unter Einstellungen „Demo-Signal“ wählen. Am Handy die Browser-Berechtigung für Bewegungssensoren prüfen.','err')},2500);
+  }catch(e){stopSources();running=false;note(e&&e.message?e.message:String(e),'err')}
+  render()}
+function stop(){if(recState==='rec'||recState==='cd')stopRec();stopSources();running=false;render()}
+function trim(){for(const k in live){const a=live[k];if(a.length<2)continue;const tE=a[a.length-1][0];if(a[0][0]<tE-LIVE_S-5)a.splice(0,lowerIdx(a,tE-LIVE_S))}}
+
+/* ---------- Mikrofon ---------- */
+async function micToggle(){if(st.micObj){try{st.micObj.st.getTracks().forEach(t=>t.stop());st.micObj.ac.close()}catch(e){}st.micObj=null;st.micV=null;render();return}
+  try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Mikrofon wird hier nicht angeboten (HTTPS nötig).');
+    const AC=window.AudioContext||window.webkitAudioContext,ac=new AC();
+    const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    if(ac.state==='suspended')await ac.resume();
+    const src=ac.createMediaStreamSource(s),an=ac.createAnalyser();an.fftSize=8192;an.smoothingTimeConstant=0.6;src.connect(an);
+    if(!running&&!live.m.length)t0=performance.now();
+    st.micObj={st:s,ac,an,f:new Float32Array(an.frequencyBinCount),td:new Float32Array(an.fftSize)};st.micMax=null}
+  catch(e){note('Mikrofon: '+(e&&e.message?e.message:e),'err')}render()}
+function micTick(){const m=st.micObj;if(!m)return;m.an.getFloatFrequencyData(m.f);m.an.getFloatTimeDomainData(m.td);let s=0,p=0;for(const v of m.td){s+=v*v;const a=Math.abs(v);if(a>p)p=a}
+  const off=set.micoff||0,r=10*Math.log10(s/m.td.length+1e-20)+3.01+off,pkv=20*Math.log10(p+1e-10)+off,df=m.ac.sampleRate/m.an.fftSize,k0=Math.ceil(20/df);let kb=k0;for(let k=k0;k<m.f.length-1;k++)if(m.f[k]>m.f[kb])kb=k;
+  let d=0;if(kb>k0){const a=m.f[kb-1],b=m.f[kb],g=m.f[kb+1],den=a-2*b+g;if(den<0)d=0.5*(a-g)/den}
+  st.micV={rms:r,pk:pkv,f:(kb+d)*df,df,sr:m.ac.sampleRate,lev:m.f[kb]+off};if(st.micMax==null||pkv>st.micMax)st.micMax=pkv;pushRow('mic',[nowT(),r,pkv,st.micV.f])}
+
+/* ---------- Aufnahme ---------- */
+function recClick(){if(recState==='cd'){clearInterval(cdTimer);recState='idle';render();return}if(recState==='rec'){stopRec();return}
+  const go=()=>{if(set.delay>0){recState='cd';st.cd=set.delay;cdTimer=setInterval(()=>{st.cd--;if(st.cd<=0){clearInterval(cdTimer);beginRec()}render()},1000);render()}else beginRec()};
+  if(!running)start().then(()=>{if(running)go()});else go()}
+function beginRec(){rec={wall:new Date(),tStart:nowT(),m:[],o:[],mag:[],lux:[],mic:[]};recState='rec';st.max=null;render()}
+function stopRec(){if(recState==='cd'){clearInterval(cdTimer);recState='idle'}else if(recState==='rec'){recState='done';rec.tEnd=nowT();note('Aufnahme beendet: '+fmtD(rec.tEnd-rec.tStart,1)+' s, '+rec.m.length+' Messpunkte. Export im Reiter „Aufnahme & Export“.')}render()}
+function recTick(){if(recState!=='rec')return;if(set.dur>0&&nowT()-rec.tStart>=set.dur)stopRec();else if(rec.m.length>1.5e6){stopRec();note('Speichergrenze erreicht, Aufnahme beendet.','err')}}
+const recLabel=()=>recState==='cd'?'Start in '+st.cd+' s':recState==='rec'?'■ '+clock(nowT()-rec.tStart):recState==='done'?'● Neue Aufnahme':'● Aufnahme';
+
+/* ---------- Analyse-Takt ---------- */
+function getBlock(cols){const m=live.m;if(!isFinite(st.fs)||m.length<16)return null;const fs=st.fs,tE=m[m.length-1][0],avail=Math.floor((tE-m[0][0])*fs)+1;let N=set.N;st.fill=Math.min(1,avail/N);if(avail<N){N=1<<Math.floor(Math.log2(avail));if(N<32)return null}return{fs,N,tE,X:resample(m,cols,fs,tE-(N-1)/fs,N)}}
+function tick(){
+  if(live.m.length>8){const r=fsRows(live.m,live.m.length-400);st.fs=r.fs;st.jit=r.jit;trim();
+    if(!st.freeze&&running){const bA=getBlock(colsOf(live.m));
+      if(bA){const sA=spectrum(bA);st.N=bA.N;st.Ains=sA;st.Aavg=average(st.Aavg,sA,bA.tE);st.met=metrics(bA);
+        const last=live.m[live.m.length-1];
+        if(isFinite(last[7])){const bR=getBlock([7,8,9]);if(bR){const sR=spectrum(bR);st.Ravg=average(st.Ravg,sR,bR.tE);st.rot=bR.X.map(x=>{const y=detrend(x);return{rms:rms(y,0,y.length),pk:pk(y,0,y.length)[0]}})}}
+        st.dom=domF(st.Aavg);updMax();sgPush();buildDisp()}}}
+  micTick();recTick();render()}
+function updMax(){const m=st.met,d=st.dom;if(!m)return;if(!st.max)st.max={v:[0,0,0],vf:[NaN,NaN,NaN],vt:['','',''],a:[0,0,0],kb:[0,0,0]};const M=st.max,tm=new Date().toLocaleTimeString('de-DE');
+  m.axes.forEach((r,i)=>{if(r.vpk>M.v[i]){M.v[i]=r.vpk;M.vf[i]=d?d.v[i]:NaN;M.vt[i]=tm}if(r.apk>M.a[i])M.a[i]=r.apk;if(r.kb>M.kb[i])M.kb[i]=r.kb})}
+const refKey=()=>[set.ch,set.axis,set.qty,set.unit].join('|');
+function buildDisp(){const isRot=set.ch==='rot',sp=isRot?st.Ravg:st.Aavg;if(!sp){st.disp=null;return}const q=isRot&&(set.qty==='v'||set.qty==='d')?'a':set.qty,H=sp.P[0].length;
+  const mk=i=>{const a=new Float64Array(H);for(let k=0;k<H;k++)a[k]=conv(sp.P[i][k],k,sp,q,isRot);return a};
+  const per=[0,1,2,3].map(mk),ids=set.axis==='all'?[0,1,2]:set.axis==='sum'?[3]:[{x:0,y:1,z:2}[set.axis]],col=AXC();
+  const pkArr=set.axis==='all'?per[3]:per[ids[0]],fLo=(q==='v'||q==='d')?cutV():(set.fmin>0?set.fmin:0.2);
+  const peaks=findPeaks(pkArr,sp.df,fLo,set.fmax,6).map(p=>{const vs=[0,1,2].map(i=>per[i][p.k]);return Object.assign(p,{ax:'XYZ'[vs.indexOf(Math.max(...vs))]})});
+  st.disp={df:sp.df,fs:sp.fs,N:sp.N,q,isRot,unit:qUnit(q,isRot),traces:ids.map(i=>({arr:per[i],col:col[i],i})),sumArr:pkArr,peaks,n:sp.n,mode:sp.mode}}
+function cmap(u){const S=[[0,11,12,14],[0.3,30,52,78],[0.55,140,62,40],[0.78,255,79,0],[1,255,240,190]];u=u<0?0:u>1?1:u;for(let i=1;i<S.length;i++)if(u<=S[i][0]){const a=S[i-1],b=S[i],t=(u-a[0])/(b[0]-a[0]);return[a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t,a[3]+(b[3]-a[3])*t]}return S[4].slice(1)}
+function sgPush(){const sp=st.Ains;if(!sp)return;const H=sp.P[0].length,rows=Math.min(H,400);
+  if(!st.sg||st.sg.rows!==rows||st.sg.H!==H){const c=document.createElement('canvas');c.width=SGW;c.height=rows;const ctx=c.getContext('2d'),z=cmap(0);ctx.fillStyle='rgb('+z.join(',')+')';ctx.fillRect(0,0,SGW,rows);st.sg={c,ctx,rows,H,top:NaN,fs:sp.fs,n:0}}
+  const sg=st.sg,i=set.axis==='all'||set.axis==='sum'?3:{x:0,y:1,z:2}[set.axis],q=set.qty==='v'||set.qty==='d'?set.qty:'a',db=new Float64Array(rows);let mx=-Infinity;sg.fs=sp.fs;
+  for(let r=0;r<rows;r++){const k0=Math.floor(r*H/rows),k1=Math.max(k0+1,Math.floor((r+1)*H/rows));let m=0;for(let k=k0;k<k1;k++){const v=conv(sp.P[i][k],k,sp,q,false);if(v>m)m=v}db[r]=m>0?20*Math.log10(m):-400;if(db[r]>mx)mx=db[r]}
+  sg.top=isFinite(sg.top)?Math.max(mx,sg.top-0.08):mx;sg.ctx.drawImage(sg.c,-1,0);const img=sg.ctx.createImageData(1,rows);
+  for(let r=0;r<rows;r++){const c=cmap((db[r]-(sg.top-60))/60),o=(rows-1-r)*4;img.data[o]=c[0];img.data[o+1]=c[1];img.data[o+2]=c[2];img.data[o+3]=255}sg.ctx.putImageData(img,SGW-1,0);sg.n++}
+
+/* ---------- Zeichnen ---------- */
+function prep(cv){const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1,W=Math.max(60,Math.round(r.width)),H=Math.max(60,Math.round(r.height));if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}const c=cv.getContext('2d');c.setTransform(d,0,0,d,0,0);c.fillStyle=C.screen;c.fillRect(0,0,W,H);c.font=FONT;return{c,W,H}}
+function niceStep(range,n){const raw=range/n,p=10**Math.floor(Math.log10(raw)),m=raw/p;return(m<1.5?1:m<3?2:m<7?5:10)*p}
+function ticks(a,b,n){const s=niceStep(b-a,n),o=[];for(let v=Math.ceil(a/s-1e-9)*s;v<=b+s*1e-9;v+=s)o.push(Math.abs(v)<s*1e-9?0:v);return{v:o,s}}
+const decOf=s=>Math.max(0,Math.min(6,-Math.floor(Math.log10(s)+1e-9)));
+function centerMsg(c,W,H,t){c.fillStyle=C.mute;c.font='15px Geist, system-ui, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(t,W/2,H/2)}
+function frame(c,L,T,pw,ph,xt,yt,X,Y,xl,yl,noGrid){if(!noGrid){c.strokeStyle=C.grid;c.lineWidth=1;c.beginPath();for(const v of xt){const x=Math.round(X(v))+.5;c.moveTo(x,T);c.lineTo(x,T+ph)}for(const v of yt){const y=Math.round(Y(v))+.5;c.moveTo(L,y);c.lineTo(L+pw,y)}c.stroke()}
+  c.fillStyle=C.mute;c.font=FONT;c.textAlign='center';c.textBaseline='top';for(const v of xt)c.fillText(xl(v),X(v),T+ph+7);c.textAlign='right';c.textBaseline='middle';for(const v of yt)c.fillText(yl(v),L-6,Y(v));c.strokeStyle=C.line;c.lineWidth=1;c.strokeRect(L+.5,T+.5,pw-1,ph-1)}
+function lines(c,tt,ys,cols,X,Y,pw){const n=tt.length;for(let j=0;j<ys.length;j++){const y=ys[j];c.strokeStyle=cols[j];c.lineWidth=1.2;c.globalAlpha=0.9;c.beginPath();
+  if(n>pw*3){let px=-1,mn=0,mx=0,first=true;const flush=()=>{if(px<0)return;if(first){c.moveTo(px,Y(mn));first=false}else c.lineTo(px,Y(mn));c.lineTo(px,Y(mx))};for(let i=0;i<n;i++){const v=y[i];if(!isFinite(v))continue;const x=Math.round(X(tt[i]));if(x!==px){flush();px=x;mn=mx=v}else{if(v<mn)mn=v;if(v>mx)mx=v}}flush()}
+  else{let pen=false;for(let i=0;i<n;i++){const v=y[i];if(!isFinite(v)){pen=false;continue}const x=X(tt[i]),yy=Y(v);if(pen)c.lineTo(x,yy);else c.moveTo(x,yy);pen=true}}c.stroke();c.globalAlpha=1}}
+function drawSpec(){const cv=$('#cvS');if(!cv.offsetParent)return;const{c,W,H}=prep(cv),D=st.disp,L=W<520?46:60,R=14,T=14,B=30,pw=W-L-R,ph=H-T-B;
+  if(!D){centerMsg(c,W,H,running?'Puffer füllt sich …':'„Messung starten“ für das Live-Spektrum');st.geo=null;return}
+  const fN=D.fs/2,fL=Math.max(D.df,0.1),xs=set.xs==='log',X=f=>xs?L+pw*Math.log(Math.max(f,fL)/fL)/Math.log(fN/fL):L+pw*f/fN,inv=x=>xs?fL*Math.exp((x-L)/pw*Math.log(fN/fL)):(x-L)/pw*fN;st.geo={L,pw,inv};
+  const ref=st.ref&&st.ref.key===refKey()?st.ref:null;let mx=0;for(const t of D.traces)for(let k=1;k<t.arr.length;k++){const v=t.arr[k];if(v>mx)mx=v}if(ref)for(let k=1;k<ref.arr.length;k++)if(ref.arr[k]>mx)mx=ref.arr[k];if(!(mx>0))mx=1;
+  const ylog=set.ys==='log';let Y,yt,yl;
+  if(ylog){const top=Math.ceil(Math.log10(mx)+0.02),dec=D.q==='psd'?6:4,bot=top-dec;Y=v=>T+ph*(top-Math.log10(Math.max(v,1e-300)))/(top-bot);yt=[];for(let e=bot;e<=top;e++)yt.push(10**e);yl=v=>pow10(Math.round(Math.log10(v)))}
+  else{const tk=ticks(0,mx*1.08,ph<260?4:5),top=tk.v[tk.v.length-1];Y=v=>T+ph*(1-v/top);yt=tk.v;const dd=decOf(tk.s);yl=v=>fmtD(v,dd)}
+  let xt,xl;if(xs){xt=[0.1,0.2,0.5,1,2,5,10,20,50,100,200,500].filter(f=>f>=fL&&f<=fN);xl=v=>fmt(v,2)}else{const tk=ticks(0,fN,W<520?4:8);xt=tk.v;const dd=decOf(tk.s);xl=v=>fmtD(v,dd)}
+  c.fillStyle=C.grid;const lo=set.fmin,hi=set.fmax;if(lo>0)c.fillRect(L,T,Math.max(0,X(lo)-L),ph);if(hi>0&&hi<fN)c.fillRect(X(hi),T,L+pw-X(hi),ph);
+  frame(c,L,T,pw,ph,xt,yt,X,Y,xl,yl);c.fillStyle=C.mute;c.textAlign='right';c.textBaseline='bottom';c.fillText('Hz',L+pw-4,T+ph-4);
+  c.save();c.beginPath();c.rect(L,T,pw,ph);c.clip();
+  const trace=(arr,df,col,lw,dash)=>{c.strokeStyle=col;c.lineWidth=lw;c.setLineDash(dash||[]);c.beginPath();let pen=false;const k0=xs?Math.max(1,Math.ceil(fL/df)):0;for(let k=k0;k<arr.length;k++){const v=arr[k];if(!(v>0)||!isFinite(v)){if(!ylog&&v===0&&isFinite(v)){}else{pen=false;continue}}const x=X(k*df),y=Y(v);if(pen)c.lineTo(x,y);else c.moveTo(x,y);pen=true}c.stroke();c.setLineDash([])};
+  if(ref)trace(ref.arr,ref.df,C.ref,1.4,[5,4]);for(const t of D.traces.slice().reverse())trace(t.arr,D.df,t.col,1.7);
+  const lab=[];D.peaks.slice(0,3).forEach((p,i)=>{const x=X(p.f),y=Math.max(T+30,Y(p.v)-8);c.fillStyle=C.acc;c.beginPath();c.moveTo(x,y);c.lineTo(x-5,y-8);c.lineTo(x+5,y-8);c.closePath();c.fill();
+    let ly=y-12;for(const q of lab)if(Math.abs(q.x-x)<62&&Math.abs(q.y-ly)<15)ly=q.y-15;lab.push({x,y:ly});c.font='600 12px Geist, system-ui, sans-serif';c.textAlign='center';c.textBaseline='bottom';c.lineWidth=4;c.strokeStyle=C.screen;const tx=fmtD(p.f,2)+' Hz';c.strokeText(tx,Math.min(Math.max(x,L+30),L+pw-30),ly);c.fillStyle=C.ink;c.fillText(tx,Math.min(Math.max(x,L+30),L+pw-30),ly)});
+  if(st.cursor!=null){const f=st.cursor,k=Math.round(f/D.df),x=X(k*D.df);c.strokeStyle=C.ink;c.lineWidth=1;c.setLineDash([3,3]);c.beginPath();c.moveTo(x+.5,T);c.lineTo(x+.5,T+ph);c.stroke();c.setLineDash([]);
+    const L2=[fmtD(k*D.df,2)+' Hz'].concat(D.traces.map(t=>(['X','Y','Z','Σ'][t.i])+'  '+fmt(t.arr[k],3)+' '+D.unit));c.font='12px Geist, system-ui, sans-serif';const bw=Math.max(...L2.map(s=>c.measureText(s).width))+16,bh=L2.length*17+8,bx=x+bw+10>L+pw?x-bw-8:x+8,by=T+8;
+    c.fillStyle=C.screen;c.strokeStyle=C.line;c.fillRect(bx,by,bw,bh);c.strokeRect(bx+.5,by+.5,bw,bh);c.textAlign='left';c.textBaseline='top';L2.forEach((s,i)=>{c.fillStyle=i===0?C.ink:AXC()[D.traces[i-1].i];c.fillText(s,bx+8,by+6+i*17)})}
+  c.restore()}
+function drawTime(){const cv=$('#cvT');if(!cv.offsetParent)return;const{c,W,H}=prep(cv),L=W<520?50:62,R=14,T=14,B=30,pw=W-L-R,ph=H-T-B,q=set.tq;let tt=null,ys=null,sym=true,xmin=-set.twin;
+  if(q==='v'){const m=st.met;if(m){const{i0,i1,fs}=m,n=i1-i0;tt=new Float64Array(n);for(let i=0;i<n;i++)tt[i]=(i-n+1)/fs;ys=m.sig.map(s=>{const y=new Float64Array(n);for(let i=0;i<n;i++)y[i]=s.v[i0+i]*1e3;return y});xmin=tt[0]}}
+  else{const rows=q==='o'?live.o:live.m;if(rows.length>1){const cols=q==='o'?[1,2,3]:q==='r'?[7,8,9]:q==='g'?[4,5,6]:colsOf(rows),tE=rows[rows.length-1][0],i0=lowerIdx(rows,tE-set.twin),n=rows.length-i0,f=(q==='a'||q==='g')?uA():1;tt=new Float64Array(n);ys=cols.map(()=>new Float64Array(n));
+    for(let i=0;i<n;i++){const r=rows[i0+i];tt[i]=r[0]-tE;for(let j=0;j<3;j++)ys[j][i]=r[cols[j]]*f}
+    if(q==='a')for(const y of ys){let s=0,c2=0;for(const v of y)if(isFinite(v)){s+=v;c2++}const mu=c2?s/c2:0;for(let i=0;i<y.length;i++)y[i]-=mu}sym=q==='a'||q==='r'}}
+  if(!tt||tt.length<2){centerMsg(c,W,H,running?'Warte auf Daten …':'„Messung starten“ für das Zeitsignal');return}
+  let mn=Infinity,mx=-Infinity;for(const y of ys)for(const v of y)if(isFinite(v)){if(v<mn)mn=v;if(v>mx)mx=v}if(!isFinite(mn)){mn=-1;mx=1}
+  let ya,yb;if(sym){const a=Math.max(Math.abs(mn),Math.abs(mx))*1.15||1e-3;ya=-a;yb=a}else{const pd=(mx-mn)*0.1||1;ya=mn-pd;yb=mx+pd}
+  const X=t=>L+pw*(t-xmin)/(0-xmin),Y=v=>T+ph*(1-(v-ya)/(yb-ya)),xtk=ticks(xmin,0,W<520?4:8),ytk=ticks(ya,yb,ph<260?4:6),dy=decOf(ytk.s),dx=decOf(xtk.s);
+  frame(c,L,T,pw,ph,xtk.v,ytk.v,X,Y,v=>fmtD(v,dx)+' s',v=>fmtD(v,dy));c.save();c.beginPath();c.rect(L,T,pw,ph);c.clip();lines(c,tt,ys.slice().reverse(),[C.z,C.y,C.x],X,Y,pw);c.restore()}
+function drawSg(){const cv=$('#cvG');if(!cv.offsetParent)return;const{c,W,H}=prep(cv),L=W<520?46:60,R=14,T=14,B=30,pw=W-L-R,ph=H-T-B,sg=st.sg;
+  if(!sg){centerMsg(c,W,H,running?'Puffer füllt sich …':'„Messung starten“ für das Spektrogramm');return}
+  c.imageSmoothingEnabled=true;c.drawImage(sg.c,0,0,SGW,sg.rows,L,T,pw,ph);const fN=sg.fs/2,span=SGW*TICK/1000,X=t=>L+pw*(1+t/span),Y=f=>T+ph*(1-f/fN),xtk=ticks(-span,0,W<520?3:6),ytk=ticks(0,fN,5),dd=decOf(ytk.s);
+  frame(c,L,T,pw,ph,xtk.v,ytk.v,X,Y,v=>v===0?'jetzt':fmtD(v,0)+' s',v=>fmtD(v,dd),true);c.fillStyle='#fff';c.textAlign='left';c.textBaseline='top';c.fillText('Hz',L+6,T+6)}
+function drawMic(){const cv=$('#cvM');if(!cv.offsetParent)return;const{c,W,H}=prep(cv),m=st.micObj,L=W<520?46:60,R=14,T=14,B=30,pw=W-L-R,ph=H-T-B;
+  if(!m){centerMsg(c,W,H,'„Mikrofon starten“ für das Audio-Spektrum');return}
+  const sr=m.ac.sampleRate,fN=sr/2,df=sr/m.an.fftSize,f0=20,off=set.micoff||0,top=Math.ceil((0+off)/10)*10,bot=top-120,X=f=>L+pw*Math.log(f/f0)/Math.log(fN/f0),Y=v=>T+ph*(top-v)/(top-bot);
+  const xt=[20,50,100,200,500,1000,2000,5000,10000,20000].filter(f=>f<=fN),yt=[];for(let v=bot;v<=top;v+=20)yt.push(v);
+  frame(c,L,T,pw,ph,xt,yt,X,Y,v=>v>=1000?fmtD(v/1000,0)+'k':String(v),v=>String(v));c.save();c.beginPath();c.rect(L,T,pw,ph);c.clip();c.strokeStyle=C.acc;c.lineWidth=1.5;c.beginPath();
+  let px=-1,mxv=-Infinity,first=true;for(let k=Math.ceil(f0/df);k<m.f.length;k++){const x=Math.round(X(k*df)),v=m.f[k]+off;if(x!==px){if(px>=0&&isFinite(mxv)){if(first){c.moveTo(px,Y(mxv));first=false}else c.lineTo(px,Y(mxv))}px=x;mxv=v}else if(v>mxv)mxv=v}c.stroke();c.restore();
+  if(st.micV){const x=X(st.micV.f);c.fillStyle=C.ink;c.textAlign='center';c.textBaseline='bottom';c.font='600 12px Geist, system-ui, sans-serif';c.fillText(fmt(st.micV.f,4)+' Hz',Math.min(Math.max(x,L+34),L+pw-34),Math.max(T+14,Y(st.micV.lev)-6))}}
+
+/* ---------- Oberfläche ---------- */
+const vis=t=>set.tab===t;
+function legendHTML(items){return items.map(([n,col,dash])=>'<span style="color:'+col+'"><i'+(dash?' class="dash"':'')+'></i><b style="color:var(--ink);font-weight:500">'+n+'</b></span>').join('')}
+function render(){
+  const bS=$('#bStart');bS.textContent=running?'Stoppen':'Messung starten';bS.classList.toggle('primary',!running);
+  for(const b of[$('#bRec'),$('#bRec2')]){b.textContent=recLabel();b.classList.toggle('on',recState==='rec'||recState==='cd')}
+  $('#pill').classList.toggle('on',running);$('#pillS').textContent=running?srcName+' · ':'';$('#pillT').textContent=running?(isFinite(st.fs)?fmtD(st.fs,1)+' Hz':'…'):'bereit';
+  const m=st.met,d=st.dom;$('#rAu').textContent=uAL();$$('.uA').forEach(e=>e.textContent=uAL());
+  $('#rF').textContent=d?fmtD(d.a[3],2):'–';$('#rFs').textContent=d&&isFinite(d.a[3])?'≙ '+fmt(d.a[3]*60,4)+' U/min':'Summe aller Achsen';
+  $('#rA').textContent=m?fmt(m.sum.arms*uA(),3):'–';
+  if(m){const v=m.axes.map(r=>r.vpk),i=v.indexOf(Math.max(...v));$('#rV').textContent=fmt(v[i],3);$('#rVs').textContent='Achse '+'XYZ'[i]+(d&&isFinite(d.v[i])?' bei '+fmtD(d.v[i],1)+' Hz':'');$('#rK').textContent=fmt(m.sum.kb,3)}else{$('#rV').textContent='–';$('#rK').textContent='–';$('#rVs').textContent='stärkste Achse'}
+  $('#fillB').style.width=Math.round(st.fill*100)+'%';
+  $('#fillT').textContent=isFinite(st.fs)&&st.N?'Block '+fmtD(st.N/st.fs,1)+' s · Δf '+fmt(st.fs/st.N,3)+' Hz · Nyquist '+fmtD(st.fs/2,1)+' Hz'+(st.fill<1?' · Puffer '+Math.round(st.fill*100)+' %':''):running?'Warte auf Daten …':'Noch keine Daten';
+  if(vis('fft'))renderFFT();if(vis('sg')){drawSg();$('#sgInfo').textContent='Dynamik 60 dB, hell = stark · '+({all:'Summe Σ',sum:'Summe Σ',x:'Achse X',y:'Achse Y',z:'Achse Z'})[set.axis]+', '+(set.qty==='v'?'Geschwindigkeit':set.qty==='d'?'Weg':'Beschleunigung')}
+  if(vis('kv'))renderKV();if(vis('sens'))renderSens();if(vis('mic'))renderMic();if(vis('exp'))renderExp();if(vis('time')&&!running)drawTime()}
+function renderFFT(){const D=st.disp,isRot=set.ch==='rot',q=isRot&&(set.qty==='v'||set.qty==='d')?'a':set.qty;
+  $('#sUnit').textContent=(isRot?'Drehrate':{a:'Beschleunigung',v:'Schwinggeschwindigkeit',d:'Schwingweg',psd:'Beschleunigung'}[q])+(q==='psd'?', Leistungsdichte in ':', Amplitude (Spitzenwert) in ')+qUnit(q,isRot);
+  const col=AXC(),items=set.axis==='all'?[['X',col[0]],['Y',col[1]],['Z',col[2]]]:set.axis==='sum'?[['Σ',col[3]]]:[[set.axis.toUpperCase(),col[{x:0,y:1,z:2}[set.axis]]]];if(st.ref)items.push([st.ref.key===refKey()?'Referenz':'Referenz (andere Einstellung)',C.ref,1]);$('#sLeg').innerHTML=legendHTML(items);
+  $('#bFreeze').setAttribute('aria-pressed',st.freeze);$('#bFreeze').textContent=st.freeze?'Fortsetzen':'Einfrieren';$('#bRef').setAttribute('aria-pressed',!!st.ref);$('#bRef').textContent=st.ref?'Referenz löschen':'Als Referenz merken';
+  $('#pkU').textContent=(set.axis==='all'?'Σ ':'')+(D?D.unit:'');
+  const tb=$('#tPk tbody');if(!D||!D.peaks.length){tb.innerHTML='<tr><td colspan="6" class="small">'+(D?'Kein deutlicher Peak im Auswerteband':'Noch keine Daten')+'</td></tr>'}
+  else{const f1=D.peaks[0].f;tb.innerHTML=D.peaks.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+fmtD(p.f,2)+'</td><td>'+fmt(p.f*60,4)+'</td><td>'+fmt(p.v,3)+'</td><td>'+p.ax+'</td><td>'+fmtD(p.f/f1,2)+'</td></tr>').join('')}
+  $('#pkInfo').textContent='Peaks mit parabolischer Interpolation, Schwelle −30 dB unter dem stärksten Peak.'+(D?' Mittelung: '+$('#s-avg').selectedOptions[0].textContent+(D.mode==='lin'?' ('+D.n+' Blöcke)':''):'');
+  drawSpec()}
+function renderKV(){const m=st.met,d=st.dom,rt=st.rot,u=uAL(),f=uA(),cell=v=>'<td>'+fmt(v,3)+'</td>';
+  const rows=[['a<sub>eff</sub>',u,r=>r.arms*f,s=>s.arms*f],['a<sub>Spitze</sub>',u,r=>r.apk*f,s=>s.apk*f],['a<sub>Spitze-Spitze</sub>',u,r=>r.app*f,null],['Scheitelfaktor','',r=>r.crest,s=>s.crest],['v<sub>eff</sub>','mm/s',r=>r.vrms,s=>s.vrms],['v<sub>Spitze</sub>','mm/s',r=>r.vpk,s=>s.vpk],['s<sub>Spitze</sub>','µm',r=>r.dpk,s=>s.dpk],['s<sub>Spitze-Spitze</sub>','µm',r=>r.dpp,null],['KB<sub>F,max</sub>','mm/s',r=>r.kb,s=>s.kb]];
+  let h=rows.map(([n,un,g,gs])=>'<tr><td>'+n+(un?' <span class="u">'+un+'</span>':'')+'</td>'+(m?m.axes.map(r=>cell(g(r))).join('')+cell(gs?gs(m.sum):NaN):'<td>–</td><td>–</td><td>–</td><td>–</td>')+'</tr>').join('');
+  h+='<tr><td>f<sub>dom</sub> aus a <span class="u">Hz</span></td>'+[0,1,2,3].map(i=>'<td>'+(d?fmtD(d.a[i],2):'–')+'</td>').join('')+'</tr>';
+  h+='<tr><td>f<sub>dom</sub> aus v <span class="u">Hz</span></td>'+[0,1,2,3].map(i=>'<td>'+(d?fmtD(d.v[i],2):'–')+'</td>').join('')+'</tr>';
+  h+='<tr><td>ω<sub>eff</sub> <span class="u">°/s</span></td>'+(rt?rt.map(r=>cell(r.rms)).join('')+cell(Math.hypot(...rt.map(r=>r.rms))):'<td>–</td><td>–</td><td>–</td><td>–</td>')+'</tr>';
+  h+='<tr><td>ω<sub>Spitze</sub> <span class="u">°/s</span></td>'+(rt?rt.map(r=>cell(r.pk)).join('')+'<td>–</td>':'<td>–</td><td>–</td><td>–</td><td>–</td>')+'</tr>';
+  $('#tKv tbody').innerHTML=h;
+  $('#kvInfo').textContent=m?'Basis: letzte '+fmtD((m.i1-m.i0)/m.fs,1)+' s (Blockränder ausgeblendet), Auswerteband '+fmtD(set.fmin,1)+' bis '+(set.fmax>0?fmtD(set.fmax,1):fmtD(m.fs/2,1))+' Hz. Σ: Effektivwerte quadratisch addiert, Spitzen als Betrag des Vektors.':'Noch keine Daten.';
+  const M=st.max;$('#tMax tbody').innerHTML=[0,1,2].map(i=>'<tr><td>'+'XYZ'[i]+'</td><td>'+(M?fmt(M.v[i],3):'–')+'</td><td>'+(M?fmtD(M.vf[i],1):'–')+'</td><td class="hs">'+(M&&M.vt[i]?M.vt[i]:'–')+'</td><td>'+(M?fmt(M.a[i]*f,3):'–')+'</td><td>'+(M?fmt(M.kb[i],3):'–')+'</td></tr>').join('');
+  const o=live.o[live.o.length-1],g=live.mag[live.mag.length-1],lx=live.lux[live.lux.length-1],mi=st.micV;
+  const env=[['Längsneigung β',o?fmtD(o[2],1)+' °':'–'],['Querneigung γ',o?fmtD(o[3],1)+' °':'–'],['Drehwinkel α',o?fmtD(o[1],1)+' °':'–'],['Kompass',o&&isFinite(o[4])?fmtD(o[4],0)+' °':'–'],['Magnetfeld |B|',g?fmt(Math.hypot(g[1],g[2],g[3]),3)+' µT':'–'],['Umgebungslicht',lx?fmt(lx[1],3)+' lx':'–'],['Mikrofon L<sub>eff</sub>',mi?fmtD(mi.rms,1)+' '+(set.micoff?'dB':'dBFS'):'–']];
+  $('#kvEnv').innerHTML=env.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('');
+  const chain=[['Quelle',running?srcName:'–'],['Abtastrate (Ist)',isFinite(st.fs)?fmtD(st.fs,2)+' Hz':'–'],['Zeitstempel-Streuung',isFinite(st.jit)?fmtD(st.jit,1)+' %':'–'],['Gemeldetes Intervall',isFinite(motionInterval)?fmtD(motionInterval,1)+' ms':'–'],['FFT-Länge, Fenster',st.N?st.N+', '+$('#s-win').selectedOptions[0].textContent:'–'],['Frequenzauflösung',st.N&&isFinite(st.fs)?fmt(st.fs/st.N,3)+' Hz':'–'],['Analysesignal',colsOf(live.m)[0]===1?'ohne g':'roh inkl. g, Trend entfernt']];
+  $('#kvChain').innerHTML=chain.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')}
+function rateOf(a){if(a.length<3)return NaN;const tE=a[a.length-1][0];let i=a.length-1,n=0;while(i>=0&&a[i][0]>tE-2){i--;n++}return n/2}
+function renderSens(){const m=live.m[live.m.length-1],o=live.o[live.o.length-1],g=live.mag[live.mag.length-1],lx=live.lux[live.lux.length-1],rm=rateOf(live.m);
+  const v3=(r,i,d)=>[r[i],r[i+1],r[i+2]].map(x=>fmtD(x,d)).join(' · '),fresh=a=>a.length&&running&&nowT()-a[a.length-1][0]<2;
+  const S=(ok,alt)=>ok?'<b style="color:var(--acc)">aktiv</b>':running?(alt||'keine Daten'):'aus';
+  const rows=[['Beschleunigung ohne g',S(m&&isFinite(m[1])&&fresh(live.m),'vom Gerät nicht geliefert'),m&&isFinite(m[1])?rm:NaN,m&&isFinite(m[1])?v3(m,1,3)+' m/s²':'–'],
+    ['Beschleunigung inkl. g',S(m&&isFinite(m[4])&&fresh(live.m)),m&&isFinite(m[4])?rm:NaN,m&&isFinite(m[4])?v3(m,4,3)+' m/s²':'–'],
+    ['Drehrate (Gyroskop)',S(m&&isFinite(m[7])&&fresh(live.m),'vom Gerät nicht geliefert'),m&&isFinite(m[7])?rm:NaN,m&&isFinite(m[7])?v3(m,7,2)+' °/s':'–'],
+    ['Lage α · β · γ',S(fresh(live.o)),rateOf(live.o),o?v3(o,1,1)+' °':'–'],
+    ['Kompass',S(o&&isFinite(o[4])&&fresh(live.o),'nicht verfügbar'),NaN,o&&isFinite(o[4])?fmtD(o[4],0)+' °':'–'],
+    ['Magnetfeld',S(fresh(live.mag),sens.mag),rateOf(live.mag),g?v3(g,1,1)+' µT':'–'],
+    ['Umgebungslicht',S(fresh(live.lux),sens.lux),rateOf(live.lux),lx?fmt(lx[1],3)+' lx':'–'],
+    ['Mikrofon',st.micObj?'<b style="color:var(--acc)">aktiv</b>':'aus',st.micV?st.micV.sr:NaN,st.micV?fmtD(st.micV.rms,1)+' dBFS':'im Reiter Mikrofon starten']];
+  $('#tSens tbody').innerHTML=rows.map(r=>'<tr><td>'+r[0]+'</td><td style="text-align:left">'+r[1]+'</td><td>'+(isFinite(r[2])?fmt(r[2],3)+' Hz':'–')+'</td><td>'+r[3]+'</td></tr>').join('')}
+function renderMic(){$('#bMic').textContent=st.micObj?'Mikrofon stoppen':'Mikrofon starten';const v=st.micV,u=set.micoff?'dB':'dBFS';
+  $('#kvMic').innerHTML=[['Pegel effektiv',v?fmtD(v.rms,1)+' '+u:'–'],['Pegel Spitze',v?fmtD(v.pk,1)+' '+u:'–'],['Höchste Spitze seit Start',st.micMax!=null?fmtD(st.micMax,1)+' '+u:'–'],['Dominante Frequenz',v?fmt(v.f,4)+' Hz':'–'],['Abtastrate, Auflösung',v?fmt(v.sr,5)+' Hz, '+fmtD(v.df,2)+' Hz':'–']].map(([k,x])=>'<dt>'+k+'</dt><dd>'+x+'</dd>').join('');drawMic()}
+function renderExp(){const has=rec&&rec.m.length;$('#recClock').textContent=recState==='rec'?clock(nowT()-rec.tStart):has?clock((rec.tEnd||nowT())-rec.tStart):recState==='cd'?'−'+String(st.cd).padStart(2,'0'):'00:00';
+  $('#recInfo').textContent=recState==='rec'?'Aufnahme läuft · '+rec.m.length+' Messpunkte'+(set.dur?' · Ende nach '+clock(set.dur):''):recState==='cd'?'Startverzögerung läuft':has?'Letzte Aufnahme: '+rec.m.length+' Messpunkte, Beginn '+rec.wall.toLocaleTimeString('de-DE'):'Keine Aufnahme';
+  $('#expSrc').textContent=has?'Exportiert wird die Aufnahme ('+fmtD((rec.tEnd||nowT())-rec.tStart,1)+' s).':'Ohne Aufnahme werden die letzten '+LIVE_S+' s aus dem Livepuffer exportiert.'}
+function redrawVisible(){if(vis('fft'))drawSpec();else if(vis('time'))drawTime();else if(vis('sg'))drawSg();else if(vis('mic'))drawMic()}
+let msgTo=null;function note(t,type){const el=$('#msg');$('#msgT').textContent=t;el.className='msg show'+(type==='err'?' err':'');clearTimeout(msgTo);if(type!=='err')msgTo=setTimeout(hideMsg,7000)}
+function hideMsg(){$('#msg').className='msg'}
+function showTab(){$$('.tabs button').forEach(b=>{b.setAttribute('aria-selected',String(b.dataset.t===set.tab));if(b.dataset.t===set.tab)try{b.scrollIntoView({block:'nearest',inline:'nearest'})}catch(e){}});$$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+set.tab));if(!$('#v-'+set.tab)){set.tab='fft';return showTab()}requestAnimationFrame(()=>{render();redrawVisible()})}
+function updLegend(){const q=set.tq,col=AXC();$('#tUnit').textContent=q==='v'?'Schwinggeschwindigkeit in mm/s':q==='r'?'Drehrate in °/s':q==='o'?'Lagewinkel in °':q==='g'?'Beschleunigung inkl. g in '+uAL():'Beschleunigung in '+uAL()+', Mittelwert entfernt';$('#tLeg').innerHTML=legendHTML(q==='o'?[['α',col[0]],['β',col[1]],['γ',col[2]]]:[['X',col[0]],['Y',col[1]],['Z',col[2]]])}
+function changed(k){
+  if((k==='src'||k==='rate')&&running){stop();start()}
+  if(['N','win','avg','ch','sig'].includes(k)){st.Aavg=st.Ravg=null;st.sg=null}
+  if(['axis','qty'].includes(k))st.sg=null;
+  if(['fmin','fmax','sig'].includes(k)){st.max=null;st.sg=null}
+  if(k==='tq'||k==='unit')updLegend();
+  if(k==='share'||k==='csv'||k==='note')return;
+  buildDisp();render();redrawVisible()}
+
+/* ---------- Export ---------- */
+function srcData(){if(rec&&rec.m.length>16)return{d:rec,label:'Aufnahme',t0:rec.tStart};return{d:live,label:'Livepuffer (letzte '+LIVE_S+' s)',t0:live.m.length?live.m[0][0]:0}}
+const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())};
+function metaL(label,fs){return[['Programm','Schwingungsmesser (Web-App)'],['Gerät',navigator.userAgent],['Export',new Date().toISOString()],['Messbeginn',label==='Aufnahme'&&rec?rec.wall.toISOString():''],['Messort/Notiz',set.note],['Sensorquelle',srcName||'–'],['Datenbasis',label],['Abtastrate (Ist) in Hz',isFinite(fs)?fs.toFixed(3):''],['Analysesignal',set.sig==='lin'?'ohne g (Sensorfusion)':'roh inkl. g, Trend entfernt'],['Auswerteband in Hz',set.fmin+' bis '+(set.fmax||'Nyquist')]]}
+function toCSV(head,rows,meta){const de=set.csv==='de',sep=de?';':',',esc=s=>{s=String(s);return/[";,\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+  const num=v=>{if(typeof v==='string')return esc(v);if(v==null||!isFinite(v))return'';const s=v===0||Math.abs(v)>=1e-4?String(+v.toPrecision(7)):v.toExponential(5);return de?s.replace('.',','):s};
+  const out=meta.map(([k,v])=>esc('# '+k+': '+String(v).replace(/[\r\n]+/g,' ')));out.push(head.map(esc).join(sep));for(const r of rows)out.push(r.map(num).join(sep));return'﻿'+out.join('\r\n')}
+async function deliver(name,data,mime){const blob=data instanceof Blob?data:new Blob([data],{type:mime});
+  if(set.share==='1'&&navigator.canShare){try{const f=new File([blob],name,{type:mime});if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){if(e&&e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000);note('Gespeichert: '+name)}
+function need(){const s=srcData();if(s.d.m.length<32){note('Noch zu wenige Messdaten für einen Export. Erst messen oder aufnehmen.','err');return null}return s}
+function heldFn(arr){let j=0;return t=>{if(!arr.length||arr[0][0]>t)return null;while(j<arr.length-1&&arr[j+1][0]<=t)j++;return arr[j]}}
+function expRaw(){const s=need();if(!s)return;const{d,label}=s,fs=fsRows(d.m).fs,hO=d.o.length>0,hM=d.mag.length>0,hL=d.lux.length>0,hC=d.mic.length>0;
+  const head=['t [s]','a_x ohne g [m/s²]','a_y ohne g [m/s²]','a_z ohne g [m/s²]','a_x inkl. g [m/s²]','a_y inkl. g [m/s²]','a_z inkl. g [m/s²]','ω_x [°/s]','ω_y [°/s]','ω_z [°/s]'];
+  if(hO)head.push('α [°]','β [°]','γ [°]','Kompass [°]');if(hM)head.push('B_x [µT]','B_y [µT]','B_z [µT]');if(hL)head.push('E [lx]');if(hC)head.push('Mikro L_eff [dBFS]','Mikro L_Spitze [dBFS]','Mikro f_dom [Hz]');
+  const fO=heldFn(d.o),fM=heldFn(d.mag),fL=heldFn(d.lux),fC=heldFn(d.mic),nan=n=>Array(n).fill(NaN);
+  const rows=d.m.map(r=>{const o=r.slice();o[0]=r[0]-s.t0;if(hO){const x=fO(r[0]);o.push(...(x?x.slice(1,5):nan(4)))}if(hM){const x=fM(r[0]);o.push(...(x?x.slice(1,4):nan(3)))}if(hL){const x=fL(r[0]);o.push(x?x[1]:NaN)}if(hC){const x=fC(r[0]);o.push(...(x?x.slice(1,4):nan(3)))}return o});
+  deliver('schwingung_'+stamp()+'_roh.csv',toCSV(head,rows,metaL(label,fs)),'text/csv;charset=utf-8')}
+function processAll(d){const m=d.m,fs=fsRows(m).fs,cols=colsOf(m),tA=m[0][0];let L=Math.floor((m[m.length-1][0]-tA)*fs)+1;L=Math.min(L,1<<20);const X=resample(m,cols,fs,tA,L),P=nextPow2(L),frac=Math.min(0.2,2*fs/L);
+  const ax=X.map(x=>{const y=taper(detrend(x),frac),z=new Float64Array(P);z.set(y);return integ(z,fs)}),i0=Math.ceil(L*frac/2),i1=Math.max(i0+1,L-i0);return{fs,L,tA,X,ax,met:metFromSig(ax,fs,i0,i1)}}
+function expProc(){const s=need();if(!s)return;const{d,label}=s,pr=processAll(d),rows=[],al=1-Math.exp(-1/(pr.fs*0.125)),y=[0,0,0];
+  for(let i=0;i<pr.L;i++){const r=[pr.tA+i/pr.fs-s.t0];for(const k of['a','v','d'])for(let j=0;j<3;j++)r.push(pr.ax[j][k][i]*(k==='v'?1e3:k==='d'?1e6:1));for(let j=0;j<3;j++){const v=pr.ax[j].kb[i]*1e3;y[j]+=al*(v*v-y[j]);r.push(Math.sqrt(y[j]))}rows.push(r)}
+  const head=['t [s]','a_x [m/s²]','a_y [m/s²]','a_z [m/s²]','v_x [mm/s]','v_y [mm/s]','v_z [mm/s]','s_x [µm]','s_y [µm]','s_z [µm]','KB_F,x [mm/s]','KB_F,y [mm/s]','KB_F,z [mm/s]'];
+  deliver('schwingung_'+stamp()+'_aufbereitet.csv',toCSV(head,rows,metaL(label,pr.fs).concat([['Verfahren','lineare Interpolation auf gleichmäßiges Raster, Trend entfernt, Integration im Frequenzbereich mit Bandbegrenzung'],['Hinweis','Werte am Anfang und Ende sind durch die Randfensterung gedämpft']])),'text/csv;charset=utf-8')}
+function welch(d){const m=d.m,fs=fsRows(m).fs,cols=colsOf(m),tA=m[0][0],L=Math.min(Math.floor((m[m.length-1][0]-tA)*fs)+1,1<<20),X=resample(m,cols,fs,tA,L);let N=set.N;while(N>L&&N>32)N>>=1;
+  const W=getWin(set.win,N),H=N/2+1,acc=[0,1,2].map(()=>new Float64Array(H)),sc=2/(N*W.cg);let cnt=0;
+  for(let s0=0;s0+N<=L;s0+=N/2){for(let i=0;i<3;i++){const re=detrend(X[i].subarray(s0,s0+N)),im=new Float64Array(N);for(let k=0;k<N;k++)re[k]*=W.w[k];fft(re,im,false);for(let k=0;k<H;k++){const a=Math.hypot(re[k],im[k])*(k===0||k===N/2?sc/2:sc);acc[i][k]+=a*a}}cnt++}
+  const P=acc.map(a=>a.map(v=>v/Math.max(1,cnt))),S=new Float64Array(H);for(let k=0;k<H;k++)S[k]=P[0][k]+P[1][k]+P[2][k];P.push(S);return{N,fs,df:fs/N,P,cg:W.cg,s2:W.s2,cnt}}
+function expSpec(){const s=need();if(!s)return;const sp=welch(s.d),H=sp.P[0].length,rows=[];
+  for(let k=0;k<H;k++){const f=k*sp.df,r=[f];for(let i=0;i<4;i++)r.push(Math.sqrt(sp.P[i][k]));for(let i=0;i<3;i++)r.push(f>=cutV()?Math.sqrt(sp.P[i][k])/(TAU*f)*1e3:NaN);for(let i=0;i<3;i++)r.push(f>=cutV()?Math.sqrt(sp.P[i][k])/((TAU*f)**2)*1e6:NaN);for(let i=0;i<3;i++)r.push(sp.P[i][k]*sp.N*sp.N*sp.cg*sp.cg/(2*sp.fs*sp.s2));rows.push(r)}
+  const sa=new Float64Array(H);for(let k=0;k<H;k++)sa[k]=Math.sqrt(sp.P[3][k]);const pks=findPeaks(sa,sp.df,set.fmin>0?set.fmin:0.2,set.fmax,6);
+  const meta=metaL(s.label,sp.fs).concat([['Spektrum','Welch, '+sp.cnt+' Blöcke, 50 % Überlappung, N = '+sp.N+', Fenster '+set.win+', Δf = '+sp.df.toFixed(4)+' Hz'],['Amplituden','Spitzenwerte']]).concat(pks.map((p,i)=>['Peak '+(i+1),p.f.toFixed(3)+' Hz, Σ '+p.v.toPrecision(4)+' m/s²']));
+  const head=['f [Hz]','A_x [m/s²]','A_y [m/s²]','A_z [m/s²]','A_Σ [m/s²]','V_x [mm/s]','V_y [mm/s]','V_z [mm/s]','S_x [µm]','S_y [µm]','S_z [µm]','PSD_x [(m/s²)²/Hz]','PSD_y [(m/s²)²/Hz]','PSD_z [(m/s²)²/Hz]'];
+  deliver('schwingung_'+stamp()+'_spektrum.csv',toCSV(head,rows,meta),'text/csv;charset=utf-8')}
+function kvData(s){const pr=processAll(s.d),sp=welch(s.d),dm=domF(sp),M=pr.met,ax=M.axes,S=M.sum;
+  const rows=[['a_eff','m/s²',...ax.map(r=>r.arms),S.arms],['a_Spitze','m/s²',...ax.map(r=>r.apk),S.apk],['a_Spitze-Spitze','m/s²',...ax.map(r=>r.app),NaN],['Scheitelfaktor','',...ax.map(r=>r.crest),S.crest],['v_eff','mm/s',...ax.map(r=>r.vrms),S.vrms],['v_Spitze','mm/s',...ax.map(r=>r.vpk),S.vpk],['s_Spitze','µm',...ax.map(r=>r.dpk),S.dpk],['s_Spitze-Spitze','µm',...ax.map(r=>r.dpp),NaN],['KB_F,max (DIN 4150-2, Näherung)','mm/s',...ax.map(r=>r.kb),S.kb],['f_dom aus a','Hz',...dm.a],['f_dom aus v','Hz',...dm.v]];
+  return{rows,fs:pr.fs,dur:pr.L/pr.fs,pr}}
+function expKv(){const s=need();if(!s)return;const k=kvData(s),M=st.max,rows=k.rows.slice();
+  if(M){rows.push(['Live-Maxima seit Reset','','','','','']);rows.push(['v_max (Block)','mm/s',...M.v,NaN]);rows.push(['f bei v_max','Hz',...M.vf,NaN]);rows.push(['a_max (Block)','m/s²',...M.a,NaN]);rows.push(['KB_F,max (Block)','mm/s',...M.kb,NaN])}
+  deliver('schwingung_'+stamp()+'_kennwerte.csv',toCSV(['Kennwert','Einheit','X','Y','Z','Σ'],rows,metaL(s.label,k.fs).concat([['Auswertedauer in s',k.dur.toFixed(2)]])),'text/csv;charset=utf-8')}
+function expJson(){const s=need();if(!s)return;const d=s.d,k=kvData(s),r7=v=>isFinite(v)?+v.toPrecision(7):null,rr=(a,t)=>a.map(r=>r.map((v,i)=>i===0?r7(v-t):r7(v)));
+  const out={programm:'Schwingungsmesser (Web-App)',meta:Object.fromEntries(metaL(s.label,k.fs)),einstellungen:Object.assign({},set),
+    kennwerte:{spalten:['Kennwert','Einheit','X','Y','Z','Σ'],zeilen:k.rows.map(r=>r.map(v=>typeof v==='number'?r7(v):v))},liveMaxima:st.max,
+    datenstroeme:{bewegung:{spalten:['t_s','a_x','a_y','a_z','ag_x','ag_y','ag_z','w_x_grad_s','w_y_grad_s','w_z_grad_s'],einheiten:'m/s², °/s',zeilen:rr(d.m,s.t0)},lage:{spalten:['t_s','alpha','beta','gamma','kompass'],zeilen:rr(d.o,s.t0)},magnetfeld:{spalten:['t_s','B_x_uT','B_y_uT','B_z_uT'],zeilen:rr(d.mag,s.t0)},licht:{spalten:['t_s','lux'],zeilen:rr(d.lux,s.t0)},mikrofon:{spalten:['t_s','L_eff_dBFS','L_spitze_dBFS','f_dom_Hz'],zeilen:rr(d.mic,s.t0)}}};
+  deliver('schwingung_'+stamp()+'.json',JSON.stringify(out),'application/json')}
+function png(id,name){const cv=$(id);if(!cv.offsetParent||!cv.width)return;cv.toBlob(b=>{if(b)deliver('schwingung_'+stamp()+'_'+name+'.png',b,'image/png')},'image/png')}
+
+/* ---------- Bindungen ---------- */
+for(const k in set){const el=$('#s-'+k);if(!el)continue;
+  if(el.type==='checkbox'){el.checked=set[k]==='1';el.addEventListener('change',()=>{set[k]=el.checked?'1':'0';save();changed(k)})}
+  else{el.value=String(set[k]);if(el.tagName==='SELECT'&&el.value!==String(set[k])){set[k]=DEF[k];el.value=String(DEF[k])}
+    el.addEventListener(el.type==='text'?'input':'change',()=>{let v=el.value;if(NUMK.includes(k)){v=+v;if(!isFinite(v)||(k!=='micoff'&&v<0))v=DEF[k];el.value=String(v)}set[k]=v;save();changed(k)})}}
+$('#bStart').addEventListener('click',()=>{running?stop():start()});
+$('#bRec').addEventListener('click',recClick);$('#bRec2').addEventListener('click',recClick);
+$('#msgX').addEventListener('click',hideMsg);
+$$('.tabs button').forEach(b=>b.addEventListener('click',()=>{set.tab=b.dataset.t;save();showTab()}));
+$('#bAvgR').addEventListener('click',()=>{st.Aavg=st.Ravg=null;st.disp=null;render()});
+$('#bFreeze').addEventListener('click',()=>{st.freeze=!st.freeze;render()});
+$('#bRef').addEventListener('click',()=>{st.ref=st.ref?null:st.disp?{key:refKey(),df:st.disp.df,arr:Float64Array.from(st.disp.sumArr)}:null;render()});
+$('#bMaxR').addEventListener('click',()=>{st.max=null;render()});
+$('#bSgR').addEventListener('click',()=>{st.sg=null;render()});
+$('#bMic').addEventListener('click',micToggle);
+$('#bPngS').addEventListener('click',()=>png('#cvS','spektrum'));$('#bPngT').addEventListener('click',()=>png('#cvT','zeitsignal'));$('#bPngG').addEventListener('click',()=>png('#cvG','spektrogramm'));
+$('#eRaw').addEventListener('click',expRaw);$('#eProc').addEventListener('click',expProc);$('#eSpec').addEventListener('click',expSpec);$('#eKv').addEventListener('click',expKv);$('#eJson').addEventListener('click',expJson);
+const cvS=$('#cvS');const cur=e=>{const g=st.geo;if(!g)return;const x=e.clientX-cvS.getBoundingClientRect().left;st.cursor=x<g.L||x>g.L+g.pw?null:g.inv(x);drawSpec()};
+cvS.addEventListener('pointerdown',cur);cvS.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='mouse')cur(e)});cvS.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){st.cursor=null;drawSpec()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&running)lockOn()});
+const ro=new ResizeObserver(()=>redrawVisible());$$('.fig').forEach(f=>ro.observe(f));
+const themeObs=new MutationObserver(()=>{resolveColors();updLegend();render();redrawVisible()});themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{resolveColors();updLegend();render();redrawVisible()})}catch(e){}
+if(!(navigator.canShare))$('#shareWrap').style.display='none';
+let lastF=0;const loop=ts=>{if(vis('time')&&running&&ts-lastF>40){drawTime();lastF=ts}requestAnimationFrame(loop)};
+
+resolveColors();updLegend();showTab();setInterval(tick,TICK);requestAnimationFrame(loop);
+if(!window.isSecureContext)note('Diese Seite läuft ohne HTTPS. Browser geben die Bewegungssensoren dann nicht frei. Über https:// öffnen oder unter Einstellungen das Demo-Signal wählen.','err');
+else if(window.self!==window.top)note('Die Seite läuft in einem eingebetteten Rahmen. Falls keine Sensordaten ankommen, die Seite direkt im Browser öffnen.');
+window.__vib={st,live,set,start,stop,recClick,processAll,welch,kvData,expRaw,expProc,expSpec,expKv,expJson,toCSV,srcData};
+}
+</script>
+</body>
+</html>
