@@ -112,7 +112,7 @@ ul.notes li{margin:4px 0}
 #pillS{display:none}
 .top .btn{padding:0 10px}
 .hs{display:none}
-#tSens td:last-child{white-space:normal}
+#tSens td:nth-child(2){white-space:normal}
 table{font-size:13px}
 th,td{padding:6px 4px}
 .fig{height:clamp(240px,40vh,380px)}
@@ -235,8 +235,12 @@ th,td{padding:6px 4px}
     <div class="split">
       <div class="card">
         <h3>Verfügbare Sensoren</h3>
-        <div class="scroll"><table id="tSens"><thead><tr><th>Sensor</th><th>Status</th><th>Rate</th><th>Aktuelle Werte</th></tr></thead><tbody></tbody></table></div>
-        <p class="small">Welche Sensoren ein Browser freigibt, hängt von Gerät, Browser und Einstellungen ab. Magnetfeld und Umgebungslicht gibt es nur in Chrome mit aktivierten Sensor-Funktionen.</p>
+        <div class="scroll"><table id="tSens"><thead><tr><th>Sensor und aktuelle Werte</th><th>Status</th><th>Rate</th></tr></thead><tbody></tbody></table></div>
+        <p class="small">Welche Sensoren ein Browser freigibt, hängt von Gerät, Browser und Einstellungen ab. Magnetfeld und Umgebungslicht gibt es im Browser nur in Chrome mit aktivierten Sensor-Funktionen, in der Android-App immer, wenn das Gerät sie hat.</p>
+        <div id="hwBox" style="display:none;margin-top:14px">
+          <h3>Sensor-Hardware des Geräts</h3>
+          <div class="scroll"><table id="tHw"><thead><tr><th>Sensor</th><th>Max. Rate</th><th>Messbereich</th></tr></thead><tbody></tbody></table></div>
+        </div>
       </div>
       <div class="card">
         <h3>Achsen des Handys</h3>
@@ -305,8 +309,8 @@ th,td{padding:6px 4px}
       <div class="card">
         <h3>Erfassung</h3>
         <div class="ctl" style="margin-top:0">
-          <label>Sensorquelle<select id="s-src"><option value="auto">automatisch</option><option value="motion">DeviceMotion (iPhone und Android)</option><option value="generic">Generic Sensor API (Android Chrome)</option><option value="demo">Demo-Signal (ohne Sensor)</option></select></label>
-          <label>Gewünschte Rate<select id="s-rate"><option value="60">60 Hz</option><option value="100">100 Hz</option><option value="200">200 Hz</option><option value="500">500 Hz</option></select></label>
+          <label>Sensorquelle<select id="s-src"><option value="auto">automatisch</option><option value="native" id="optNative">Android-App (nativ, hohe Rate)</option><option value="motion">DeviceMotion (iPhone und Android)</option><option value="generic">Generic Sensor API (Android Chrome)</option><option value="demo">Demo-Signal (ohne Sensor)</option></select></label>
+          <label>Gewünschte Rate<select id="s-rate"><option value="60">60 Hz</option><option value="100">100 Hz</option><option value="200">200 Hz</option><option value="500">500 Hz</option><option value="1000">1000 Hz</option><option value="0">maximal</option></select></label>
           <label>Analysesignal<select id="s-sig"><option value="raw">roh inkl. g, Trend entfernt</option><option value="lin">ohne g (Sensorfusion)</option></select></label>
         </div>
         <div class="ctl">
@@ -314,7 +318,7 @@ th,td{padding:6px 4px}
           <label>bis Hz (0 = Nyquist)<input type="number" id="s-fmax" min="0" step="1"></label>
           <label>Einheit Beschleunigung<select id="s-unit"><option value="ms2">m/s²</option><option value="mg">mg</option></select></label>
         </div>
-        <p class="small">Die gewünschte Rate gilt nur für die Generic Sensor API. Was tatsächlich ankommt, steht oben in der Statusanzeige.</p>
+        <p class="small">Die gewünschte Rate gilt für die Android-App und die Generic Sensor API. Was tatsächlich ankommt, steht oben in der Statusanzeige.</p>
       </div>
       <div class="card">
         <h3>Was das Handy messen kann</h3>
@@ -326,7 +330,8 @@ th,td{padding:6px 4px}
           <li>Bei tiefen Frequenzen ist die Beschleunigung klein (1 mm/s bei 2 Hz entspricht 0,013 m/s²) und liegt nahe am Sensorrauschen. Eine Ruhemessung als Referenz zeigt, was echtes Signal ist. Kippt die Unterlage mit, hilft das Analysesignal „ohne g“.</li>
           <li>Handy ohne Hülle flach und fest auflegen, bei Bedarf beschweren. Bildschirm bleibt während der Messung an.</li>
           <li>Geschwindigkeit und Weg entstehen durch Integration im Frequenzbereich innerhalb des Auswertebands. KB<sub>F</sub> nutzt die Bewertung nach DIN 4150-2 (Hochpass 5,6 Hz, τ = 0,125 s). Das ersetzt keine Messung mit kalibriertem Messgerät.</li>
-          <li>Sensoren funktionieren nur über HTTPS. Auf dem iPhone fragt Safari beim Start nach der Erlaubnis für „Bewegung und Ausrichtung“.</li>
+          <li>In der Android-App liest die App die Sensoren direkt aus, mit den echten Messzeitpunkten des Sensors und Raten bis zur Grenze der Hardware (oft 400 bis 500 Hz).</li>
+          <li>Sensoren funktionieren im Browser nur über HTTPS. Auf dem iPhone fragt Safari beim Start nach der Erlaubnis für „Bewegung und Ausrichtung“.</li>
         </ul>
       </div>
     </div>
@@ -338,7 +343,9 @@ th,td{padding:6px 4px}
 'use strict';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const G0=9.80665,R2D=180/Math.PI,TAU=2*Math.PI,LIVE_S=120,SGW=240,TICK=250;
-const DEF={tab:'fft',src:'auto',rate:200,sig:'raw',N:512,win:'hann',avg:'exp5',axis:'all',qty:'a',ys:'log',xs:'lin',fmin:1,fmax:0,unit:'ms2',twin:5,tq:'a',csv:'de',delay:3,dur:0,ch:'acc',share:'0',note:'',micoff:0,fview:0,prof:'std'};
+const NATIVE=!!(window.AndroidSensors&&window.AndroidSensors.start);
+const FILES=window.AndroidFiles&&window.AndroidFiles.save?window.AndroidFiles:null;
+const DEF={tab:'fft',src:'auto',rate:NATIVE?0:200,sig:'raw',N:512,win:'hann',avg:'exp5',axis:'all',qty:'a',ys:'log',xs:'lin',fmin:1,fmax:0,unit:'ms2',twin:5,tq:'a',csv:'de',delay:3,dur:0,ch:'acc',share:'0',note:'',micoff:0,fview:0,prof:'std'};
 const NUMK=['rate','N','fmin','fmax','twin','delay','dur','micoff','fview'];
 const set=Object.assign({},DEF);
 try{Object.assign(set,JSON.parse(localStorage.getItem('schwingungsmesser')||'{}'))}catch(e){}
@@ -419,7 +426,7 @@ function pushM(ts,a,g,r){pushRow('m',[(ts-t0)/1000,N3(a[0]),N3(a[1]),N3(a[2]),N3
 function onMotion(e){const a=e.acceleration||{},g=e.accelerationIncludingGravity||{},r=e.rotationRate||{};if(a.x==null&&g.x==null)return;if(e.interval)motionInterval=e.interval<1?e.interval*1000:e.interval;pushM(okTs(e.timeStamp),[a.x,a.y,a.z],[g.x,g.y,g.z],[r.beta,r.gamma,r.alpha])}
 function onOri(e){if(e.alpha==null&&e.beta==null&&e.gamma==null)return;const hd=e.webkitCompassHeading!=null?e.webkitCompassHeading:lastHeading;pushRow('o',[(okTs(e.timeStamp)-t0)/1000,N3(e.alpha),N3(e.beta),N3(e.gamma),N3(hd)])}
 function onOriAbs(e){if(e.alpha!=null)lastHeading=(360-e.alpha)%360}
-async function startGeneric(){const fq=set.rate;
+async function startGeneric(){const fq=set.rate>0?Math.min(set.rate,500):200;
   if(navigator.permissions){for(const n of['accelerometer','gyroscope']){let p=null;try{p=await navigator.permissions.query({name:n})}catch(e){}if(p&&p.state==='denied')throw new Error('Der Browser sperrt den Sensor „'+n+'“. In den Website-Einstellungen „Bewegungssensoren“ erlauben.')}}
   const acc=new Accelerometer({frequency:fq});let lin=null,gyr=null;try{lin=new LinearAccelerationSensor({frequency:fq})}catch(e){}try{gyr=new Gyroscope({frequency:fq})}catch(e){}
   const L={l:[NaN,NaN,NaN],w:[NaN,NaN,NaN]};
@@ -437,6 +444,16 @@ function startDemo(){const fs=100,tS=performance.now(),f1=12.3;let n=0,sd=12345;
     pushM(tS+t*1000+(rnd()-0.5)*1.2,[ax,ay,az],[ax+0.05,ay+0.17,az+G0],[0.4*Math.sin(w)+0.05*gau(),0.25*Math.sin(w+0.7)+0.05*gau(),0.08*gau()]);n++}
     pushRow('o',[(now-t0)/1000,32.5,1.2+0.02*gau(),-0.8+0.02*gau(),327.5])},40);
   stopFns.push(()=>clearInterval(id));sens.mag='Demo: nicht simuliert';sens.lux='Demo: nicht simuliert'}
+/* Android-App: Sensorwerte kommen gebündelt mit Sensor-Zeitstempeln (ms seit Systemstart) */
+let natOff=null,natL=[NaN,NaN,NaN],natW=[NaN,NaN,NaN];
+function startNative(){natOff=null;natL=[NaN,NaN,NaN];natW=[NaN,NaN,NaN];let info=[];try{info=JSON.parse(window.AndroidSensors.start(set.rate|0))}catch(e){}
+  st.hw=info;srcName='Android nativ';const has=k=>info.some(x=>x.key===k);sens.mag=has('m')?'gestartet':'nicht im Gerät';sens.lux=has('x')?'gestartet':'nicht im Gerät';
+  if(!has('a'))throw new Error('Das Gerät meldet keinen Beschleunigungssensor.');stopFns.push(()=>{try{window.AndroidSensors.stop()}catch(e){}})}
+window.__nat=function(p){if(!running||srcName!=='Android nativ'||!p)return;const A=p.a||[],Lb=p.l||[],Gb=p.g||[];
+  let tMax=-Infinity;for(const b of[A,Lb,Gb])if(b.length&&b[b.length-1][0]>tMax)tMax=b[b.length-1][0];if(natOff==null){if(!isFinite(tMax))return;natOff=performance.now()-tMax}
+  const ev=[];for(const r of Lb)ev.push([r[0],1,r]);for(const r of Gb)ev.push([r[0],2,r]);for(const r of A)ev.push([r[0],0,r]);ev.sort((x,y)=>x[0]-y[0]||y[1]-x[1]);
+  for(const e of ev){const r=e[2];if(e[1]===1)natL=[r[1],r[2],r[3]];else if(e[1]===2)natW=[r[1]*R2D,r[2]*R2D,r[3]*R2D];else pushM(r[0]+natOff,natL,[r[1],r[2],r[3]],natW)}
+  for(const r of(p.m||[]))pushRow('mag',[(r[0]+natOff-t0)/1000,r[1],r[2],r[3]]);for(const r of(p.x||[]))pushRow('lux',[(r[0]+natOff-t0)/1000,r[1]])};
 async function lockOn(){try{if('wakeLock' in navigator&&document.visibilityState==='visible')wake=await navigator.wakeLock.request('screen')}catch(e){}}
 function stopSources(){removeEventListener('devicemotion',onMotion);removeEventListener('deviceorientation',onOri);removeEventListener('deviceorientationabsolute',onOriAbs);for(const f of stopFns){try{f()}catch(e){}}stopFns=[];try{if(wake)wake.release()}catch(e){}wake=null}
 function resetAna(){st.Aavg=st.Ravg=st.Ains=st.met=st.rot=st.dom=st.disp=st.max=st.sg=null;st.fill=0;st.fs=NaN}
@@ -451,9 +468,11 @@ async function start(){if(running)return;
       if(!window.isSecureContext)throw new Error('Sensoren brauchen eine HTTPS-Verbindung. Seite über https:// öffnen oder unter Einstellungen das Demo-Signal wählen.');
       if(permP){let pm='denied';try{pm=(await permP)[0]}catch(e){}if(pm!=='granted')throw new Error('Zugriff auf Bewegung und Ausrichtung wurde nicht erlaubt. In Safari über „aA“ → Website-Einstellungen → „Bewegung und Ausrichtung“ erlauben und die Seite neu laden.')}
       let ok=false;
-      if((set.src==='auto'||set.src==='generic')&&'Accelerometer' in window){try{await startGeneric();ok=true;srcName='Generic Sensor'}catch(e){stopSources();if(set.src==='generic')throw e}}
+      if(NATIVE&&(set.src==='auto'||set.src==='native')){startNative();ok=true}
+      else if(set.src==='native')throw new Error('Die native Quelle gibt es nur in der Android-App.');
+      if(!ok&&(set.src==='auto'||set.src==='generic')&&'Accelerometer' in window){try{await startGeneric();ok=true;srcName='Generic Sensor'}catch(e){stopSources();if(set.src==='generic')throw e}}
       if(!ok){if(!('DeviceMotionEvent' in window))throw new Error('Dieser Browser bietet keine Bewegungssensoren an.');addEventListener('devicemotion',onMotion);srcName='DeviceMotion'}
-      addEventListener('deviceorientation',onOri);addEventListener('deviceorientationabsolute',onOriAbs);startExtras()}
+      addEventListener('deviceorientation',onOri);addEventListener('deviceorientationabsolute',onOriAbs);if(srcName!=='Android nativ')startExtras()}
     lockOn();
     setTimeout(()=>{if(running&&!live.m.length)note('Es kommen keine Sensordaten an. Am PC gibt es meist keinen Beschleunigungssensor: unter Einstellungen „Demo-Signal“ wählen. Am Handy die Browser-Berechtigung für Bewegungssensoren prüfen.','err')},2500);
   }catch(e){stopSources();running=false;note(e&&e.message?e.message:String(e),'err')}
@@ -487,8 +506,9 @@ const recLabel=()=>recState==='cd'?'Start in '+st.cd+' s':recState==='rec'?'■ 
 
 /* ---------- Analyse-Takt ---------- */
 function getBlock(cols){const m=live.m;if(!isFinite(st.fs)||m.length<16)return null;const fs=st.fs,tE=m[m.length-1][0],avail=Math.floor((tE-m[0][0])*fs)+1;let N=set.N;st.fill=Math.min(1,avail/N);if(avail<N){N=1<<Math.floor(Math.log2(avail));if(N<32)return null}return{fs,N,tE,X:resample(m,cols,fs,tE-(N-1)/fs,N)}}
+function autoN(){const T=PROF_T[set.prof];if(!T||!isFinite(st.fs)||live.m.length<200)return;const need=st.fs*T;if(set.N>=0.9*need&&set.N<2.2*need)return;const n=profN(set.prof,st.fs);if(n&&n!==set.N){set.N=n;$('#s-N').value=String(n);st.Aavg=st.Ravg=null;st.sg=null;save()}}
 function tick(){
-  if(live.m.length>8){const r=fsRows(live.m,live.m.length-400);st.fs=r.fs;st.jit=r.jit;trim();
+  if(live.m.length>8){const r=fsRows(live.m,live.m.length-400);st.fs=r.fs;st.jit=r.jit;trim();autoN();
     if(!st.freeze&&running){const bA=getBlock(colsOf(live.m));
       if(bA){const sA=spectrum(bA);st.N=bA.N;st.Ains=sA;st.Aavg=average(st.Aavg,sA,bA.tE);st.met=metrics(bA);
         const last=live.m[live.m.length-1];
@@ -604,7 +624,9 @@ function renderKV(){const m=st.met,d=st.dom,rt=st.rot,u=uAL(),f=uA(),cell=v=>'<t
   const chain=[['Quelle',running?srcName:'–'],['Abtastrate (Ist)',isFinite(st.fs)?fmtD(st.fs,2)+' Hz':'–'],['Zeitstempel-Streuung',isFinite(st.jit)?fmtD(st.jit,1)+' %':'–'],['Gemeldetes Intervall',isFinite(motionInterval)?fmtD(motionInterval,1)+' ms':'–'],['FFT-Länge, Fenster',st.N?st.N+', '+$('#s-win').selectedOptions[0].textContent:'–'],['Frequenzauflösung',st.N&&isFinite(st.fs)?fmt(st.fs/st.N,3)+' Hz':'–'],['Analysesignal',colsOf(live.m)[0]===1?'ohne g':'roh inkl. g, Trend entfernt']];
   $('#kvChain').innerHTML=chain.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')}
 function rateOf(a){if(a.length<3)return NaN;const tE=a[a.length-1][0];let i=a.length-1,n=0;while(i>=0&&a[i][0]>tE-2){i--;n++}return n/2}
-function renderSens(){const m=live.m[live.m.length-1],o=live.o[live.o.length-1],g=live.mag[live.mag.length-1],lx=live.lux[live.lux.length-1],rm=rateOf(live.m);
+function renderHw(){const h=st.hw;$('#hwBox').style.display=h&&h.length?'':'none';if(!h||!h.length)return;const esc=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+  $('#tHw tbody').innerHTML=h.map(x=>'<tr><td>'+esc(x.label)+'<div class="small">'+esc(x.name)+' · '+esc(x.vendor)+'<br>Auflösung '+fmt(x.res,2)+' '+esc(x.unit)+'</div></td><td>'+(x.maxHz>0?fmt(x.maxHz,3)+' Hz':'bei Änderung')+'</td><td>'+fmt(x.range,3)+' '+esc(x.unit)+'</td></tr>').join('')}
+function renderSens(){renderHw();const m=live.m[live.m.length-1],o=live.o[live.o.length-1],g=live.mag[live.mag.length-1],lx=live.lux[live.lux.length-1],rm=rateOf(live.m);
   const v3=(r,i,d)=>[r[i],r[i+1],r[i+2]].map(x=>fmtD(x,d)).join(' · '),fresh=a=>a.length&&running&&nowT()-a[a.length-1][0]<2;
   const S=(ok,alt)=>ok?'<b style="color:var(--acc)">aktiv</b>':running?(alt||'keine Daten'):'aus';
   const rows=[['Beschleunigung ohne g',S(m&&isFinite(m[1])&&fresh(live.m),'vom Gerät nicht geliefert'),m&&isFinite(m[1])?rm:NaN,m&&isFinite(m[1])?v3(m,1,3)+' m/s²':'–'],
@@ -615,7 +637,7 @@ function renderSens(){const m=live.m[live.m.length-1],o=live.o[live.o.length-1],
     ['Magnetfeld',S(fresh(live.mag),sens.mag),rateOf(live.mag),g?v3(g,1,1)+' µT':'–'],
     ['Umgebungslicht',S(fresh(live.lux),sens.lux),rateOf(live.lux),lx?fmt(lx[1],3)+' lx':'–'],
     ['Mikrofon',st.micObj?'<b style="color:var(--acc)">aktiv</b>':'aus',st.micV?st.micV.sr:NaN,st.micV?fmtD(st.micV.rms,1)+' dBFS':'im Reiter Mikrofon starten']];
-  $('#tSens tbody').innerHTML=rows.map(r=>'<tr><td>'+r[0]+'</td><td style="text-align:left">'+r[1]+'</td><td>'+(isFinite(r[2])?fmt(r[2],3)+' Hz':'–')+'</td><td>'+r[3]+'</td></tr>').join('')}
+  $('#tSens tbody').innerHTML=rows.map(r=>'<tr><td>'+r[0]+'<div class="small" style="font-variant-numeric:tabular-nums">'+r[3]+'</div></td><td style="text-align:left">'+r[1]+'</td><td>'+(isFinite(r[2])?fmt(r[2],3)+' Hz':'–')+'</td></tr>').join('')}
 function renderMic(){$('#bMic').textContent=st.micObj?'Mikrofon stoppen':'Mikrofon starten';const v=st.micV,u=set.micoff?'dB':'dBFS';
   $('#kvMic').innerHTML=[['Pegel effektiv',v?fmtD(v.rms,1)+' '+u:'–'],['Pegel Spitze',v?fmtD(v.pk,1)+' '+u:'–'],['Höchste Spitze seit Start',st.micMax!=null?fmtD(st.micMax,1)+' '+u:'–'],['Dominante Frequenz',v?fmt(v.f,4)+' Hz':'–'],['Abtastrate, Auflösung',v?fmt(v.sr,5)+' Hz, '+fmtD(v.df,2)+' Hz':'–']].map(([k,x])=>'<dt>'+k+'</dt><dd>'+x+'</dd>').join('');drawMic()}
 function renderExp(){const has=rec&&rec.m.length;$('#recClock').textContent=recState==='rec'?clock(nowT()-rec.tStart):has?clock((rec.tEnd||nowT())-rec.tStart):recState==='cd'?'−'+String(st.cd).padStart(2,'0'):'00:00';
@@ -626,7 +648,9 @@ let msgTo=null;function note(t,type){const el=$('#msg');$('#msgT').textContent=t
 function hideMsg(){$('#msg').className='msg'}
 function showTab(){$$('.tabs button').forEach(b=>{b.setAttribute('aria-selected',String(b.dataset.t===set.tab));if(b.dataset.t===set.tab)try{b.scrollIntoView({block:'nearest',inline:'nearest'})}catch(e){}});$$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+set.tab));if(!$('#v-'+set.tab)){set.tab='fft';return showTab()}requestAnimationFrame(()=>{render();redrawVisible()})}
 function updLegend(){const q=set.tq,col=AXC();$('#tUnit').textContent=q==='v'?'Schwinggeschwindigkeit in mm/s':q==='r'?'Drehrate in °/s':q==='o'?'Lagewinkel in °':q==='g'?'Beschleunigung inkl. g in '+uAL():'Beschleunigung in '+uAL()+', Mittelwert entfernt';$('#tLeg').innerHTML=legendHTML(q==='o'?[['α',col[0]],['β',col[1]],['γ',col[2]]]:[['X',col[0]],['Y',col[1]],['Z',col[2]]])}
-function applyProf(p){const fs=isFinite(st.fs)?st.fs:60,lowN=Math.min(8192,Math.max(1024,nextPow2(Math.ceil(fs*20))));const P={std:{fmin:1,fmax:0,N:512,fview:0},low:{fmin:0.5,fmax:20,N:lowN,fview:10},mach:{fmin:5,fmax:0,N:512,fview:0}}[p];if(!P)return;Object.assign(set,P);for(const k in P){const el=$('#s-'+k);if(el)el.value=String(P[k])}st.Aavg=st.Ravg=null;st.sg=null;st.max=null;save()}
+const PROF_T={std:5,low:20,mach:4};
+function profN(p,fs){const T=PROF_T[p];if(!T)return 0;return Math.min(8192,Math.max(256,nextPow2(Math.ceil((isFinite(fs)?fs:60)*T))))}
+function applyProf(p){const fs=st.fs;const P={std:{fmin:1,fmax:0,N:profN('std',fs),fview:0},low:{fmin:0.5,fmax:20,N:profN('low',fs),fview:10},mach:{fmin:5,fmax:0,N:profN('mach',fs),fview:0}}[p];if(!P)return;Object.assign(set,P);for(const k in P){const el=$('#s-'+k);if(el)el.value=String(P[k])}st.Aavg=st.Ravg=null;st.sg=null;st.max=null;save()}
 function changed(k){
   if(k==='prof')applyProf(set.prof);
   if(['fmin','fmax','N','fview'].includes(k)&&set.prof!=='custom'){set.prof='custom';$('#s-prof').value='custom';save()}
@@ -646,6 +670,7 @@ function toCSV(head,rows,meta){const de=set.csv==='de',sep=de?';':',',esc=s=>{s=
   const num=v=>{if(typeof v==='string')return esc(v);if(v==null||!isFinite(v))return'';const s=v===0||Math.abs(v)>=1e-4?String(+v.toPrecision(7)):v.toExponential(5);return de?s.replace('.',','):s};
   const out=meta.map(([k,v])=>esc('# '+k+': '+String(v).replace(/[\r\n]+/g,' ')));out.push(head.map(esc).join(sep));for(const r of rows)out.push(r.map(num).join(sep));return'﻿'+out.join('\r\n')}
 async function deliver(name,data,mime){const blob=data instanceof Blob?data:new Blob([data],{type:mime});
+  if(FILES){const rd=new FileReader();rd.onload=()=>{const b64=String(rd.result).split(',')[1]||'';let msg='';try{msg=FILES.save(name,mime.split(';')[0],b64,set.share==='1')}catch(e){msg='Speichern fehlgeschlagen: '+e}note(msg,/fehl/i.test(msg)?'err':'')};rd.readAsDataURL(blob);return}
   if(set.share==='1'&&navigator.canShare){try{const f=new File([blob],name,{type:mime});if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){if(e&&e.name==='AbortError')return}}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000);note('Gespeichert: '+name)}
 function need(){const s=srcData();if(s.d.m.length<32){note('Noch zu wenige Messdaten für einen Export. Erst messen oder aufnehmen.','err');return null}return s}
@@ -708,7 +733,8 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 const ro=new ResizeObserver(()=>redrawVisible());$$('.fig').forEach(f=>ro.observe(f));
 const themeObs=new MutationObserver(()=>{resolveColors();updLegend();render();redrawVisible()});themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{resolveColors();updLegend();render();redrawVisible()})}catch(e){}
-if(!(navigator.canShare))$('#shareWrap').style.display='none';
+if(!(navigator.canShare||FILES))$('#shareWrap').style.display='none';
+if(!NATIVE)$('#optNative').remove();
 let lastF=0;const loop=ts=>{if(vis('time')&&running&&ts-lastF>40){drawTime();lastF=ts}requestAnimationFrame(loop)};
 
 resolveColors();updLegend();showTab();setInterval(tick,TICK);requestAnimationFrame(loop);

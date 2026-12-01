@@ -2,7 +2,11 @@
 
 Web-App, die die Bewegungssensoren eines iPhones oder Android-Handys als Schwingungsmessgerät nutzt.
 
-**App öffnen:** https://laso46.github.io/schwingungsmesser/
+**Im Browser öffnen:** https://laso46.github.io/schwingungsmesser/
+
+**Android-App:** [schwingungsmesser.apk herunterladen](https://github.com/LASO46/schwingungsmesser/releases/latest/download/schwingungsmesser.apk)
+
+Die Android-App nutzt dieselbe Oberfläche, liest die Sensoren aber direkt über den Android-SensorManager aus: mit den echten Messzeitpunkten des Sensors und Abtastraten bis zur Grenze der Hardware (oft 400 bis 500 Hz statt 60 bis 100 Hz im Browser). Exporte landen in Downloads/Schwingungsmesser.
 
 ## Funktionen
 
@@ -22,3 +26,7 @@ Web-App, die die Bewegungssensoren eines iPhones oder Android-Handys als Schwing
 - Ohne Anti-Alias-Filter erscheinen Anteile oberhalb der halben Abtastrate gespiegelt bei tieferen Frequenzen.
 - Die Werte ersetzen keine Messung mit einem kalibrierten Messgerät.
 - Unter Einstellungen gibt es ein Demo-Signal zum Ausprobieren ohne Sensor.
+
+## Android-App bauen
+
+Das Projekt liegt im Ordner `android/`. Bei jeder Änderung an `index.html` oder `android/` baut GitHub Actions die APK und veröffentlicht sie als Release. Lokal: `cd android && gradle assembleDebug` (Android SDK, JDK 17, Gradle 8.7).
